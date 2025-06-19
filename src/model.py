@@ -6,14 +6,20 @@ import json
 DASHSCOPE_API_KEY = "YOUR_API_KEY"
 OPENAI_API_KEY = "YOUR_API_KEY"
 client = OpenAI(api_key=OPENAI_API_KEY)
+local_client = OpenAI(
+    api_key="NOT_USED",
+    base_url="http://localhost:8000/v1"
+)
 
 
 def query_model(model: str, raw_prompt: str):
-    if 'qwen' in model:
-        responses = query_qwen(model, raw_prompt)
-    elif 'gpt' in model:
-        responses = query_gpt(model, raw_prompt)
-    return responses
+    return query_qwen_local(model, raw_prompt)
+
+    # if 'qwen' in model:
+    #     return query_qwen(model, raw_prompt)
+    # elif 'gpt' in model:
+    #     return query_gpt(model, raw_prompt)
+    # return "Error: Model not supported."
 
 
 def query_qwen(model: str, raw_prompt: str):
@@ -39,4 +45,15 @@ def query_gpt(model: str, raw_prompt: str):
         model=model, 
         messages={"role": "user", "content": raw_prompt}
     )
-    return response.choices[0].message['content']
+    return response.choices[0].message.content
+
+
+def query_qwen_local(model: str, raw_prompt: str):
+    try:
+        response = local_client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": raw_prompt}]
+        )
+        return response.choices[0].message.content
+    except Exception as e:
+        return f"Error connecting to local model: {e}"

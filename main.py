@@ -1,8 +1,13 @@
+import atexit
 import os
 import argparse
 import json
+import subprocess
+import threading
 import time
 import logging
+
+import requests
 from tqdm import tqdm
 
 from src.searcher import search
@@ -293,7 +298,96 @@ def evaluate(dataset, model='gpt-3.5-turbo'):
     pprint(avg_res)
     return avg_res
 
-if __name__ == '__main__':
+server_process = None
+
+def start_model_server(model_name, port=8000):
+    """
+    Starts the VLLM OpenAI-compatible server as a background process.
+    """
+    global server_process
+
+    print(f"--- Starting local model server for '{model_name}' ---")
+
+    # Command to start the vLLM server
+    # Using a list of arguments is more robust than a single string
+    command = [
+        "vllm", "serve", model_name,
+        # "--model", model_name,
+        "--host", "localhost",
+        "--port", str(port)
+    ]
+
+    # Use subprocess.Popen to run the command in the background
+    # stdout and stderr can be redirected to files or DEVNULL
+    server_process = subprocess.Popen(
+        command,
+        stdout=subprocess.PIPE, # Redirect stdout
+        stderr=subprocess.PIPE, # Redirect stderr
+        text=True
+    )
+
+    # Function to continuously read from a stream and print to the console
+    def stream_reader(stream, stream_name):
+        """Reads lines from a stream and prints them with a prefix."""
+        for line in iter(stream.readline, ''):
+            print(f"[{stream_name}]: {line}", end="")
+        stream.close()
+
+    # Create and start threads to read stdout and stderr
+    stdout_thread = threading.Thread(target=stream_reader, args=(server_process.stdout, "stdout"))
+    stderr_thread = threading.Thread(target=stream_reader, args=(server_process.stderr, "stderr"))
+
+    stdout_thread.start()
+    stderr_thread.start()
+
+    print(f"Server process started with PID: {server_process.pid}")
+    print("Waiting for the server to be ready...")
+
+    # --- Wait for the server to be responsive ---
+    server_url = f"http://localhost:{port}/v1/completions"
+    max_wait_seconds = 300  # Wait up to 5 minutes
+    start_time = time.time()
+    server_ready = False
+
+    while time.time() - start_time < max_wait_seconds:
+        try:
+            # Try to connect to the server's model endpoint
+            response = requests.get(server_url, timeout=5)
+            if response.status_code == 200:
+                print("--- Server is ready and accepting requests. ---")
+                server_ready = True
+                break
+        except requests.ConnectionError as e:
+            # Server is not up yet, wait and retry
+            print("Waiting for the server to start...", e)
+            time.sleep(5)
+        except requests.Timeout:
+            print("Connection timed out. Retrying...")
+
+    if not server_ready:
+        print("--- Server failed to start in the allotted time. ---")
+        cleanup_server_process() # Attempt to clean up
+        raise RuntimeError("Could not start the model server.")
+
+
+def cleanup_server_process():
+    """
+    Ensures the server process is terminated when the script exits.
+    """
+    global server_process
+    if server_process:
+        print(f"--- Shutting down model server (PID: {server_process.pid}) ---")
+        server_process.terminate()  # Send a termination signal
+        try:
+            # Wait for the process to terminate
+            server_process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            # If it doesn't terminate, force kill it
+            print("Server did not terminate gracefully. Forcing shutdown.")
+            server_process.kill()
+        print("--- Server shut down. ---")
+
+def main():
     if not os.path.exists(args.output):
         os.makedirs(args.output)
     if not os.path.exists(f'{args.output}/docs'):
@@ -301,4 +395,10 @@ if __name__ == '__main__':
     if not os.path.exists(f'{args.output}/timelines'):
         os.makedirs(f'{args.output}/timelines')
 
+    start_model_server(args.model_name)
+    atexit.register(cleanup_server_process)
+
     evaluate(args.dataset, args.model_name)
+
+if __name__ == '__main__':
+    main()
