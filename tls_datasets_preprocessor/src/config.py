@@ -10,13 +10,12 @@ OUTPUT_DIR = f"{OUTPUT_BASE_DIR}/{DATASET}"
 # Corpus
 TOKENS_PER_CHUNK = 100
 # Embedding
-CORPUS_CHUNKS = 150
 EMBEDDING_MODEL = "BAAI/bge-large-en-v1.5"
-EMBEDDINGS_DIR = f"{OUTPUT_DIR}/embeddings"
+EMBEDDINGS_PATH = f"{OUTPUT_DIR}/embeddings.pickle"
 # Index
 INDEX_PATH = f"{OUTPUT_DIR}/index.bin"
 
 # Clear output dir
 if os.path.exists(OUTPUT_DIR):
     shutil.rmtree(OUTPUT_DIR)
-os.makedirs(EMBEDDINGS_DIR) # Ensure embeddings directory exists and at the same time also parents
+os.makedirs(OUTPUT_DIR)

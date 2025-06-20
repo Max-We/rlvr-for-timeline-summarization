@@ -1,9 +1,8 @@
 import pickle
 
-import numpy as np
 from FlagEmbedding import FlagModel
 
-from tls_datasets_preprocessor.src.config import EMBEDDING_MODEL, CORPUS_CHUNKS, EMBEDDINGS_DIR
+from tls_datasets_preprocessor.src.config import EMBEDDING_MODEL, EMBEDDINGS_PATH
 from tls_datasets_preprocessor.src.core.corpus import load_corpus
 
 
@@ -19,24 +18,14 @@ def embed_corpus():
         use_fp16=False,
     )
 
-    # Split the corpus into manageable chunks
-    corpus_chunks = np.array_split(corpus, CORPUS_CHUNKS)
 
-    print(f"Corpus has been split into {len(corpus_chunks)} chunks.")
+    print(f"Encoding corpus..")
+    corpus_embeddings = model.encode_corpus(list(corpus), batch_size=128, max_length=300) # 4GB vRAM card
 
-    for i, chunk in enumerate(corpus_chunks):
-        print(f"\n--- Processing chunk {i + 1}/{CORPUS_CHUNKS} ---")
+    print("Shape of the chunk embeddings:", corpus_embeddings.shape)
+    print("Data type of the embeddings:", corpus_embeddings.dtype)
 
-        print(f"Encoding {len(chunk)} documents...")
-        corpus_embeddings = model.encode_corpus(list(chunk), batch_size=32, max_length=300)
-
-        print("Shape of the chunk embeddings:", corpus_embeddings.shape)
-        print("Data type of the embeddings:", corpus_embeddings.dtype)
-
-        # Define a unique path for each chunk's embeddings
-        chunk_save_path = f"{EMBEDDINGS_DIR}/embedding_chunk_{i}.pickle"
-
-        print(f"Saving chunk embeddings to '{chunk_save_path}'...")
-        with open(chunk_save_path, 'wb') as f:
-            pickle.dump(corpus_embeddings, f)
-        print(f"Successfully saved chunk {i + 1}.")
+    print(f"Saving chunk embeddings to '{EMBEDDINGS_PATH}'...")
+    with open(EMBEDDINGS_PATH, 'wb') as f:
+        pickle.dump(corpus_embeddings, f)
+    print(f"Successfully saved corpus embeddings")
