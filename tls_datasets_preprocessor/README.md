@@ -5,10 +5,9 @@ and [R1-Searcher](https://github.com/RUCAIBox/R1-Searcher).
 
 ### Setup
 
-1. Download the TLS-Datasets from [new-tls](https://github.com/complementizer/news-tls?tab=readme-ov-file)
-2. Copy the directory path `LOCAL_DATASET` to the local dataset
-3. Create a directory `LOCAL_OUTPUT` on your machine, where the resulting files shall be placed
-4. Adjust the parameters inside `src/conig.py` to your requirements (e.g. embedding model and chunk-length)
+1. Download the TLS-Datasets from [new-tls](https://github.com/complementizer/news-tls?tab=readme-ov-file) and place it at `LOCAL_DATASET`
+2. Create a directory `LOCAL_OUTPUT` on your machine, where the resulting files shall be placed
+3. Adjust the parameters inside `src/conig.py` to your requirements (e.g. embedding model and chunk-length)
 
 ### Execution
 
