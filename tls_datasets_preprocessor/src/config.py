@@ -19,4 +19,4 @@ INDEX_PATH = f"{OUTPUT_DIR}/index.bin"
 # Clear output dir
 if os.path.exists(OUTPUT_DIR):
     shutil.rmtree(OUTPUT_DIR)
-os.makedirs(OUTPUT_DIR)
+os.makedirs(EMBEDDINGS_DIR) # Ensure embeddings directory exists and at the same time also parents
