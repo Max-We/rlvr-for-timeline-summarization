@@ -1,21 +1,6 @@
-import os
-import shutil
-
-DATASET = "t17"
 INPUT_BASE_DIR = "/input"
 OUTPUT_BASE_DIR = "/output"
-INPUT_DIR = f"{INPUT_BASE_DIR}/{DATASET}"
-OUTPUT_DIR = f"{OUTPUT_BASE_DIR}/{DATASET}"
 
-# Corpus
-TOKENS_PER_CHUNK = 100
-# Embedding
-EMBEDDING_MODEL = "BAAI/bge-large-en-v1.5"
-EMBEDDINGS_PATH = f"{OUTPUT_DIR}/embeddings.pickle"
-# Index
-INDEX_PATH = f"{OUTPUT_DIR}/index.bin"
-
-# Clear output dir
-if os.path.exists(OUTPUT_DIR):
-    shutil.rmtree(OUTPUT_DIR)
-os.makedirs(OUTPUT_DIR)
+CORPUS_FILE_NAME = "corpus.jsonl"
+EMBEDDINGS_FILE_NAME = "embeddings.pickle"
+INDEX_FILE_NAME = "index.bin"
