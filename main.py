@@ -37,8 +37,8 @@ parser.add_argument('--rewrite_baseline', action='store_true')
 parser.add_argument('--question_exs', action='store_true')
 parser.add_argument('--output', type=str, default='outputs')
 
-args = parser.parse_args()
-MAX_ROUNDS = args.max_round
+# args = parser.parse_args()
+MAX_ROUNDS = 5
 
 def save_json(data, file_path):
     if args.rewrite_baseline:
@@ -301,13 +301,9 @@ def evaluate(dataset, model='gpt-3.5-turbo'):
 
 
 def _stream_reader(stream, stream_name):
-    """Reads and prints lines from a stream until it closes."""
-    try:
-        for line in iter(stream.readline, ''):
-            print(f"[{stream_name}]: {line.strip()}", file=sys.stdout)
-    finally:
-        stream.close()
-
+    for line in iter(stream.readline, ''):
+        print(f"[{stream_name}]: {line.strip()}")
+    stream.close()
 
 def start_model_server(model_name, host="localhost", port=8000):
     """
@@ -318,7 +314,8 @@ def start_model_server(model_name, host="localhost", port=8000):
     command = [
         "vllm", "serve", model_name,
         "--host", host,
-        "--port", str(port)
+        "--port", str(port),
+        "--dtype", "half"
     ]
 
     # Start the server subprocess
@@ -386,7 +383,7 @@ def cleanup_server_process(process, stdout_thread, stderr_thread):
     print("--- Stream reader threads closed. ---")
 
 
-def main():
+def main(args):
     if not os.path.exists(args.output):
         os.makedirs(args.output)
     if not os.path.exists(f'{args.output}/docs'):
@@ -394,9 +391,15 @@ def main():
     if not os.path.exists(f'{args.output}/timelines'):
         os.makedirs(f'{args.output}/timelines')
 
-    server_process, stdout_thread, stderr_thread = start_model_server(args.model_name)
-    evaluate(args.dataset, args.model_name)
-    cleanup_server_process(server_process, stdout_thread, stderr_thread)
+    server_process, stdout_thread, stderr_thread = None, None, None
+    try:
+        server_process, stdout_thread, stderr_thread = start_model_server(args.model_name)
+        evaluate(args.dataset, args.model_name)
+    except Exception as e:
+        print(e)
+    finally:
+        cleanup_server_process(server_process, stdout_thread, stderr_thread)
 
 if __name__ == '__main__':
-    main()
+    args = parser.parse_args()
+    main(args)

@@ -6,7 +6,9 @@ WORKDIR /app
 
 # 3. Copy and install your application's specific dependencies
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --ignore-installed -r requirements.txt
+RUN sed -i "s/res\.decode()/res.decode('latin-1')/g" /usr/local/lib/python3.12/dist-packages/vllm/third_party/pynvml.py
+# RUN sed -i "s/res\.decode()/res.decode('utf-8')/g" /usr/local/lib/python3.12/dist-packages/vllm/third_party/pynvml.py
 
 # 4. Copy the rest of your application code and the new entrypoint script
 COPY . .
@@ -17,4 +19,4 @@ ENTRYPOINT ["python3", "-u", "main.py"]
 # Qwen2-0.5B    Qwen2.5-0.5B
 # Qwen2-1.5B    Qwen2.5-1.5B
 #               Qwen2.5-3B
-CMD ["--model_name", "Qwen/Qwen2.5-1.5B-Instruct"]
+CMD ["--model_name", "Qwen/Qwen2.5-0.5B-Instruct"]
