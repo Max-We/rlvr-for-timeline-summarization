@@ -9,7 +9,7 @@ from tls_datasets_preprocessor.src.config import INPUT_DIR, TOKENS_PER_CHUNK, OU
 
 def load_corpus():
     """https://github.com/RUCAIBox/R1-Searcher/tree/main/wiki_corpus_index_bulid"""
-    files = Path(OUTPUT_DIR).glob("*.jsonl")
+    files = sorted(Path(OUTPUT_DIR).glob("*.jsonl"))
 
     corpus = []
     metadata = []
