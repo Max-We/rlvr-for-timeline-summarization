@@ -1,6 +1,7 @@
 import gzip
 import json
 import os
+import shutil
 from pathlib import Path
 
 from tls_datasets_preprocessor.src.config import CORPUS_FILE_NAME
@@ -8,9 +9,9 @@ from tls_datasets_preprocessor.src.config import CORPUS_FILE_NAME
 
 def load_corpus(output_dir: str, domain_name: str = None):
     """https://github.com/RUCAIBox/R1-Searcher/tree/main/wiki_corpus_index_bulid"""
-    domain_path = Path(output_dir, domain_name, CORPUS_FILE_NAME)
+    corpus_path = Path(output_dir, domain_name, CORPUS_FILE_NAME)
     corpus, metadata = [], []
-    with open(domain_path, 'r', encoding='utf-8') as f:
+    with open(corpus_path, 'r', encoding='utf-8') as f:
         for line in f:
             try:
                 entry = json.loads(line)
@@ -24,7 +25,7 @@ def load_corpus(output_dir: str, domain_name: str = None):
                     'date': entry.get('date'),
                 })
             except json.JSONDecodeError as e:
-                print(f"Error decoding JSON from {domain_path}: {e}")
+                print(f"Error decoding JSON from {corpus_path}: {e}")
 
     return corpus, metadata
 
@@ -49,7 +50,7 @@ def build_corpora(dataset_dir: str, output_dir: str, tokens_per_chunk: int):
                     try:
                         article = json.loads(line)
                         title = article.get('title') # often None in T17
-                        text = article.get('text').replace('\n', ' ')
+                        text = article.get('text')
                         date = article.get('time')
 
                         tokens = text.split()
@@ -64,3 +65,14 @@ def build_corpora(dataset_dir: str, output_dir: str, tokens_per_chunk: int):
                     except (json.JSONDecodeError, AttributeError) as e:
                         print(f"Could not process line in {input_path}: {e}")
                 print(f"Processed {n_lines} documents for {input_path}.")
+
+        print("Copying keywords and timelines files...")
+        keywords_from_path = os.path.join(dataset_dir, domain_name, "keywords.json")
+        timelines_from_path = os.path.join(dataset_dir, domain_name, "timelines.jsonl")
+        keywords_to_path = os.path.join(dataset_dir, domain_name, "keywords.json")
+        timelines_to_path = os.path.join(dataset_dir, domain_name, "timelines.jsonl")
+
+        shutil.copyfile(keywords_from_path, keywords_to_path)
+        shutil.copyfile(timelines_from_path, timelines_to_path)
+
+
