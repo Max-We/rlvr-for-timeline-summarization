@@ -66,11 +66,11 @@ def build_corpora(dataset_dir: str, output_dir: str, tokens_per_chunk: int):
                         print(f"Could not process line in {input_path}: {e}")
                 print(f"Processed {n_lines} documents for {input_path}.")
 
-        print("Copying keywords and timelines files...")
+        print(f"Copying keywords and timelines files from {input_path}...")
         keywords_from_path = os.path.join(dataset_dir, domain_name, "keywords.json")
         timelines_from_path = os.path.join(dataset_dir, domain_name, "timelines.jsonl")
-        keywords_to_path = os.path.join(dataset_dir, domain_name, "keywords.json")
-        timelines_to_path = os.path.join(dataset_dir, domain_name, "timelines.jsonl")
+        keywords_to_path = os.path.join(output_dir, domain_name, "keywords.json")
+        timelines_to_path = os.path.join(output_dir, domain_name, "timelines.jsonl")
 
         shutil.copyfile(keywords_from_path, keywords_to_path)
         shutil.copyfile(timelines_from_path, timelines_to_path)
