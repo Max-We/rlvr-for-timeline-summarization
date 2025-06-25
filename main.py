@@ -11,6 +11,7 @@ import logging
 import requests
 from tqdm import tqdm
 
+from config import HOST, PORT_RAG, PORT_LLM, DATA_DIR
 from src.searcher import search
 from src.reader import read_pages
 
@@ -174,7 +175,7 @@ def generate(input_text, model, num_dates=9999, search_engine='bing', n_max_quer
                 print(f'Current Timeline dates number: {len(dates_all)}')
                 generate_time += time.time() - tic
             
-            save_json(question_list_all + doc_list_all, os.path.join(f'{args.output}/docs', f"{input_text.replace(' ', '_').replace('/', '')}-{model}-{MAX_ROUNDS}.json"))
+            save_json(question_list_all + doc_list_all, os.path.join(f'{args.output}/docs', f"{input_text.replace(' ', '_').replace('/', '')}-{model.replace('/', '_')}-{MAX_ROUNDS}.json"))
             return news_timeline_all
         
         except Exception as e:
@@ -190,7 +191,7 @@ def evaluate(dataset, model='gpt-3.5-turbo'):
     overall_results = {}
     time_all = 0
     for keyword, query, index in tqdm(TARGET_KEYWORDS[dataset]):
-        with open(f'data/{dataset}/{keyword}/timelines.jsonl', 'r') as f:
+        with open(f'{DATA_DIR}/{dataset}/{keyword}/timelines.jsonl', 'r') as f:
             gt_timelines = []
             for tl in f:
                 tl = eval(tl.strip('\n'))
@@ -289,13 +290,13 @@ def evaluate(dataset, model='gpt-3.5-turbo'):
             results.append(timeline_res)
             if keyword not in overall_results:
                 overall_results[keyword] = {"rouge": rouge_scores, "date_score": date_scores, "predict-timeline": save_timeline}
-                save_json(overall_results[keyword], os.path.join(f'{args.output}/timelines', f"{dataset}-{model}-{keyword}-{MAX_ROUNDS}.json"))
-        except:
+                save_json(overall_results[keyword], os.path.join(f'{args.output}/timelines', f"{dataset}-{model.replace('/', '_')}-{keyword}-{MAX_ROUNDS}.json"))
+        except Exception as e:
             print("=======Evaluation Error=======")
-            pprint(save_timeline)
+            print(e)
 
     avg_res = get_average_results(results)
-    save_json({'res': avg_res, 'time': time_all / 3600}, os.path.join(args.output, f"{dataset}-{model}-{MAX_ROUNDS}-avg_score.json"))
+    save_json({'res': avg_res, 'time': time_all / 3600}, os.path.join(args.output, f"{dataset}-{model.replace('/','')}-{MAX_ROUNDS}-avg_score.json"))
     pprint(avg_res)
     return avg_res
 
@@ -305,20 +306,11 @@ def _stream_reader(stream, stream_name):
         print(f"[{stream_name}]: {line.strip()}")
     stream.close()
 
-def start_model_server(model_name, host="localhost", port=8000):
-    """
-    Starts the model server, waits for it to be ready, and returns the process
-    and thread objects for management.
-    """
-    print(f"--- Starting local model server for '{model_name}' ---")
-    command = [
-        "vllm", "serve", model_name,
-        "--host", host,
-        "--port", str(port),
-        "--dtype", "half"
-    ]
 
-    # Start the server subprocess
+def start_server(command, readiness_check_fn, process_name, max_wait_seconds=300):
+    """
+    Starts a server subprocess and waits for it to become responsive.
+    """
     server_process = subprocess.Popen(
         command,
         stdout=subprocess.PIPE,
@@ -328,59 +320,94 @@ def start_model_server(model_name, host="localhost", port=8000):
     )
 
     # Start threads to monitor the server's stdout and stderr
-    stdout_thread = threading.Thread(target=_stream_reader, args=(server_process.stdout, "stdout"))
-    stderr_thread = threading.Thread(target=_stream_reader, args=(server_process.stderr, "stderr"))
+    stdout_thread = threading.Thread(target=_stream_reader, args=(server_process.stdout, f"{process_name.lower()}_stdout"))
+    stderr_thread = threading.Thread(target=_stream_reader, args=(server_process.stderr, f"{process_name.lower()}_stderr"))
     stdout_thread.start()
     stderr_thread.start()
 
-    print(f"Server process started with PID: {server_process.pid}")
+    print(f"{process_name} process started with PID: {server_process.pid}")
 
     # Wait for the server to become responsive
-    print("Waiting for the server to be ready...")
-    server_url = f"http://{host}:{port}/v1/completions"
-    max_wait_seconds = 300
+    print(f"Waiting for the {process_name} to be ready...")
     start_time = time.time()
 
     while time.time() - start_time < max_wait_seconds:
         # Check if the process has exited prematurely
         if server_process.poll() is not None:
-            raise RuntimeError(f"Server process exited unexpectedly with code {server_process.returncode}.")
+            raise RuntimeError(f"{process_name} process exited unexpectedly with code {server_process.returncode}.")
 
         try:
-            # A GET request to the completions endpoint is expected to fail with 405 (Method Not Allowed)
-            # if the server is running, which is a valid sign of readiness.
-            response = requests.get(server_url, timeout=5)
-            if response.status_code == 200 or response.status_code == 405:
-                print("--- Server is ready and accepting requests. ---")
+            if readiness_check_fn():
+                print(f"--- {process_name} is ready and accepting requests. ---")
                 return server_process, stdout_thread, stderr_thread
         except requests.ConnectionError:
             time.sleep(5)  # Wait before retrying
         except requests.Timeout:
             print("Connection timed out. Retrying...")
 
-    raise RuntimeError("Server failed to start within the allotted time.")
+    raise RuntimeError(f"{process_name} failed to start within the allotted time.")
 
 
-def cleanup_server_process(process, stdout_thread, stderr_thread):
+def start_model_server(model_name):
+    """
+    Starts the VLLM server as a subprocess and waits for it to become responsive.
+    """
+    command = [
+        'python3', '-m', 'vllm.entrypoints.openai.api_server',
+        '--model', model_name,
+        '--host', HOST,
+        '--port', str(PORT_LLM),
+        '--dtype', 'float16' # TODO: change to float32 if you have enough GPU memory
+    ]
+    server_url = f"http://{HOST}:{PORT_LLM}/health"
+
+    def readiness_check():
+        response = requests.get(server_url, timeout=5)
+        return response.status_code == 200
+
+    return start_server(command, readiness_check, "Model Server")
+
+
+def start_rag_server(dataset):
+    """
+    Starts the RAG server as a subprocess and waits for it to become responsive.
+    """
+    command = [
+        'python3', '-m', 'rag_server',
+        '--dataset', dataset,
+    ]
+    server_url = f"http://{HOST}:{PORT_RAG}/queries"
+
+    def readiness_check():
+        # A POST request to the queries endpoint is expected to fail with 400 (Bad Request)
+        # if the server is running, which is a valid sign of readiness.
+        response = requests.post(server_url, json={"queries": ["test"]}, timeout=5)
+        return response.status_code == 400 or response.status_code == 200
+
+    return start_server(command, readiness_check, "RAG Server")
+
+
+def cleanup_process(process, stdout_thread, stderr_thread, process_name):
     """
     Terminates the server process and ensures its output threads are joined.
     """
     if process and process.poll() is None:  # Check if the process is still running
-        print(f"--- Shutting down model server (PID: {process.pid}) ---")
+        print(f"--- Shutting down {process_name} (PID: {process.pid}) ---")
         process.terminate()
         try:
             process.wait(timeout=10)
         except subprocess.TimeoutExpired:
-            print("Server did not terminate gracefully. Forcing shutdown.")
+            print(f"{process_name} did not terminate gracefully. Forcing shutdown.")
             process.kill()
-        print("--- Server shut down. ---")
+        print(f"--- {process_name} shut down. ---")
 
     # Wait for the reader threads to finish
     if stdout_thread and stdout_thread.is_alive():
         stdout_thread.join()
     if stderr_thread and stderr_thread.is_alive():
         stderr_thread.join()
-    print("--- Stream reader threads closed. ---")
+    print(f"--- {process_name} stream reader threads closed. ---")
+
 
 
 def main(args):
@@ -391,14 +418,17 @@ def main(args):
     if not os.path.exists(f'{args.output}/timelines'):
         os.makedirs(f'{args.output}/timelines')
 
-    server_process, stdout_thread, stderr_thread = None, None, None
+    rag_server_process, rag_stdout_thread, rag_stderr_thread = None, None, None
+    vllm_server_process, vllm_stdout_thread, vllm_stderr_thread = None, None, None
     try:
-        server_process, stdout_thread, stderr_thread = start_model_server(args.model_name)
+        rag_server_process, rag_stdout_thread, rag_stderr_thread = start_rag_server(args.dataset)
+        vllm_server_process, vllm_stdout_thread, vllm_stderr_thread = start_model_server(args.model_name)
         evaluate(args.dataset, args.model_name)
     except Exception as e:
         print(e)
     finally:
-        cleanup_server_process(server_process, stdout_thread, stderr_thread)
+        cleanup_process(rag_server_process, rag_stdout_thread, rag_stderr_thread, "RAG Server")
+        cleanup_process(vllm_server_process, vllm_stdout_thread, vllm_stderr_thread, "vLLM Server")
 
 if __name__ == '__main__':
     args = parser.parse_args()

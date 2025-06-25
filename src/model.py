@@ -48,12 +48,27 @@ def query_gpt(model: str, raw_prompt: str):
     return response.choices[0].message.content
 
 
+# def query_qwen_local(model: str, raw_prompt: str):
+#     try:
+#         response = local_client.chat.completions.create(
+#             model=model,
+#             messages=[{"role": "user", "content": raw_prompt}]
+#         )
+#         return response.choices[0].message.content
+#     except Exception as e:
+#         return f"Error connecting to local model: {e}"
+
 def query_qwen_local(model: str, raw_prompt: str):
     try:
-        response = local_client.chat.completions.create(
+        response = local_client.completions.create(
             model=model,
-            messages=[{"role": "user", "content": raw_prompt}]
+            prompt=raw_prompt,
+            max_tokens=8192,
+            timeout=300*3 # 15m
         )
-        return response.choices[0].message.content
+
+        assert response.choices[0].finish_reason != 'length', "Model output is too long, please reduce the input length or increase the max tokens limit."
+        print(response)
+        return response.choices[0].text
     except Exception as e:
         return f"Error connecting to local model: {e}"
