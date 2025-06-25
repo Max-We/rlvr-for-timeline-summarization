@@ -7,6 +7,7 @@ import copy
 from searcher import search
 from reader import read_pages
 
+from config import DATA_DIR
 from src.rewriter import rewrite_query
 from src.questioner import ask_news_question
 from src.timeline_generator import generate_timeline
@@ -90,7 +91,7 @@ def generate(input_text, model, search_engine='bing', n_max_query=6, n_max_doc=3
 def evaluate(dataset, model='gpt-4o'):
     results = {}
     for keyword, query, index in tqdm(TARGET_KEYWORDS[dataset][:3] + TARGET_KEYWORDS[dataset][6:]):
-        with open(f'data/{dataset}/{keyword}/timelines.jsonl', 'r') as f:
+        with open(f'{DATA_DIR}/{dataset}/{keyword}/timelines.jsonl', 'r') as f:
             gt_timelines = []
             for tl in f:
                 tl = eval(tl.strip('\n'))
@@ -176,4 +177,4 @@ if __name__ == '__main__':
             else:
                 examples[topic+str(cnt)] = exs[topic]
     
-    save_json(examples, 'data/question_examples.json')
+    save_json(examples, f'{DATA_DIR}/question_examples.json')

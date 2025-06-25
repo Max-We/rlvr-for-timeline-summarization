@@ -5,10 +5,12 @@ import json
 from transformers import BertModel, BertTokenizer
 
 from sklearn.metrics.pairwise import cosine_similarity
+
+from config import DATA_DIR
 from .model import query_model
 
 
-with open('data/question_examples.json') as f:
+with open(f'{DATA_DIR}/question_examples.json') as f:
     example_pool = json.load(f)
 
 tokenizer = BertTokenizer.from_pretrained('bert-base-uncased')
