@@ -23,4 +23,5 @@ Thumbs.db
 
 # venv
 chronos
+# data dir will be mounted
 data
