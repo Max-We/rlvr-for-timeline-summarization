@@ -63,11 +63,13 @@ def query_qwen_local(model: str, raw_prompt: str):
         response = local_client.completions.create(
             model=model,
             prompt=raw_prompt,
-            max_tokens=8192,
-            timeout=300*3 # 15m
+            max_tokens=8000,
+            timeout=300*5,
         )
 
         assert response.choices[0].finish_reason != 'length', "Model output is too long, please reduce the input length or increase the max tokens limit."
+        if response.choices[0].finish_reason == 'length':
+            print(response)
         print(response)
         return response.choices[0].text
     except Exception as e:

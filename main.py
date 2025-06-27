@@ -41,7 +41,7 @@ parser.add_argument('--output', type=str, default='outputs')
 # args = parser.parse_args()
 MAX_ROUNDS = 5
 
-def save_json(data, file_path):
+def save_json(args, data, file_path):
     if args.rewrite_baseline:
         with open(file_path.replace('.json', '-rewrite.json'), 'w') as file:
             json.dump(data, file, indent=2, ensure_ascii=False)
@@ -49,7 +49,7 @@ def save_json(data, file_path):
         with open(file_path.replace('.json', '.json'), 'w') as file:
             json.dump(data, file, indent=2, ensure_ascii=False)
 
-def generate(input_text, model, num_dates=9999, search_engine='bing', n_max_query=6, n_max_doc=30, freshness=''):
+def generate(args, input_text, model, num_dates=9999, search_engine='bing', n_max_query=6, n_max_doc=30, freshness=''):
     for _ in range(2):
         try:
             news_timeline = []
@@ -175,7 +175,7 @@ def generate(input_text, model, num_dates=9999, search_engine='bing', n_max_quer
                 print(f'Current Timeline dates number: {len(dates_all)}')
                 generate_time += time.time() - tic
             
-            save_json(question_list_all + doc_list_all, os.path.join(f'{args.output}/docs', f"{input_text.replace(' ', '_').replace('/', '')}-{model.replace('/', '_')}-{MAX_ROUNDS}.json"))
+            save_json(args, question_list_all + doc_list_all, os.path.join(f'{args.output}/docs', f"{input_text.replace(' ', '_').replace('/', '')}-{model.replace('/', '_')}-{MAX_ROUNDS}.json"))
             return news_timeline_all
         
         except Exception as e:
@@ -185,11 +185,12 @@ def generate(input_text, model, num_dates=9999, search_engine='bing', n_max_quer
     return []
 
 
-def evaluate(dataset, model='gpt-3.5-turbo'):
+def evaluate(args):
     metric = 'all'
     results = []
     overall_results = {}
     time_all = 0
+    dataset, model = args.dataset, args.model_name
     for keyword, query, index in tqdm(TARGET_KEYWORDS[dataset]):
         with open(f'{DATA_DIR}/{dataset}/{keyword}/timelines.jsonl', 'r') as f:
             gt_timelines = []
@@ -213,9 +214,9 @@ def evaluate(dataset, model='gpt-3.5-turbo'):
         
         begin_time = time.time()
         if dataset in ['crisis', 't17']:
-            predicts = generate(query, model, num_dates=num_dates, search_engine=f"{dataset} {keyword}")
+            predicts = generate(args, query, model, num_dates=num_dates, search_engine=f"{dataset} {keyword}")
         else:
-            predicts = generate(query, model, num_dates=num_dates, freshness=keyword.split('_')[-1].replace('.', '-'))
+            predicts = generate(args, query, model, num_dates=num_dates, freshness=keyword.split('_')[-1].replace('.', '-'))
         time_all += time.time() - begin_time
         
         
@@ -290,13 +291,13 @@ def evaluate(dataset, model='gpt-3.5-turbo'):
             results.append(timeline_res)
             if keyword not in overall_results:
                 overall_results[keyword] = {"rouge": rouge_scores, "date_score": date_scores, "predict-timeline": save_timeline}
-                save_json(overall_results[keyword], os.path.join(f'{args.output}/timelines', f"{dataset}-{model.replace('/', '_')}-{keyword}-{MAX_ROUNDS}.json"))
+                save_json(args, overall_results[keyword], os.path.join(f'{args.output}/timelines', f"{dataset}-{model.replace('/', '_')}-{keyword}-{MAX_ROUNDS}.json"))
         except Exception as e:
             print("=======Evaluation Error=======")
             print(e)
 
     avg_res = get_average_results(results)
-    save_json({'res': avg_res, 'time': time_all / 3600}, os.path.join(args.output, f"{dataset}-{model.replace('/','')}-{MAX_ROUNDS}-avg_score.json"))
+    save_json(args, {'res': avg_res, 'time': time_all / 3600}, os.path.join(args.output, f"{dataset}-{model.replace('/','')}-{MAX_ROUNDS}-avg_score.json"))
     pprint(avg_res)
     return avg_res
 
@@ -307,7 +308,7 @@ def _stream_reader(stream, stream_name):
     stream.close()
 
 
-def start_server(command, readiness_check_fn, process_name, max_wait_seconds=300):
+def start_server(command, readiness_check_fn, process_name, max_wait_seconds=600):
     """
     Starts a server subprocess and waits for it to become responsive.
     """
@@ -357,7 +358,7 @@ def start_model_server(model_name):
         '--model', model_name,
         '--host', HOST,
         '--port', str(PORT_LLM),
-        '--dtype', 'float16' # TODO: change to float32 if you have enough GPU memory
+        # '--dtype', 'float16' # TODO: change to float32 if you have enough GPU memory
     ]
     server_url = f"http://{HOST}:{PORT_LLM}/health"
 
@@ -411,6 +412,7 @@ def cleanup_process(process, stdout_thread, stderr_thread, process_name):
 
 
 def main(args):
+    print(args)
     if not os.path.exists(args.output):
         os.makedirs(args.output)
     if not os.path.exists(f'{args.output}/docs'):
@@ -418,12 +420,13 @@ def main(args):
     if not os.path.exists(f'{args.output}/timelines'):
         os.makedirs(f'{args.output}/timelines')
 
+    print("Starting servers...")
     rag_server_process, rag_stdout_thread, rag_stderr_thread = None, None, None
     vllm_server_process, vllm_stdout_thread, vllm_stderr_thread = None, None, None
     try:
         rag_server_process, rag_stdout_thread, rag_stderr_thread = start_rag_server(args.dataset)
         vllm_server_process, vllm_stdout_thread, vllm_stderr_thread = start_model_server(args.model_name)
-        evaluate(args.dataset, args.model_name)
+        evaluate(args)
     except Exception as e:
         print(e)
     finally:

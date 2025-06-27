@@ -1,4 +1,7 @@
 from typing import Dict, List, Tuple
+
+from llm_output_parser import parse_jsons, parse_json
+
 from .model import query_model
 import re
 
@@ -7,7 +10,6 @@ def generate_timeline(model: str, news: str, docs: list):
     raw_prompt = _build_raw_prompt(news, docs, input_length=input_length)
     try:
         responses = query_model(model, raw_prompt)
-        responses = responses.replace("'",'"').replace('"s ', "'s ")
         return post_process(responses)
     except Exception as e:
         print(f'Failed when generating timeline: {str(e)}') 
@@ -84,16 +86,16 @@ def remove_extra_newlines(s):
 
 def post_process(output):
     try:
-        if '\n\n' in output:
-            output = " ".join(output.split('\n\n')[1:-1])
-
-        output = output.replace('"', "'").replace('\n', '')
-        output = output.replace("{'", '{"').replace("'}", '"}').replace("': '", '": "').replace("', '", '", "')
-        output = output.replace('"summary": ', '"summary": "').replace('"summary\': ', '"summary": "')
-        output = output.replace('}, {"start"', '"}, {"start"').replace('}]', '"}]')
-        output = eval(output.replace('""', '"'))
-        assert isinstance(output, list) == True
-    except:
+        try:
+            result = parse_json(output)
+            assert isinstance(result, list) == True
+        except:
+            result = parse_jsons(output)
+            assert isinstance(result, list) == True
+        output = result
+    except Exception as e:
+        print("Postprocessing failed", e)
+        print("Original content", output)
         return ""
     return output
 
