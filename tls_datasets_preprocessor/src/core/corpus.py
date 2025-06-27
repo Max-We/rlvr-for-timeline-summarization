@@ -49,7 +49,7 @@ def build_corpora(dataset_dir: str, output_dir: str, tokens_per_chunk: int):
                     n_lines += 1
                     try:
                         article = json.loads(line)
-                        title = article.get('title') # often None in T17
+                        title = article.get('title') # always None in T17
                         text = article.get('text')
                         date = article.get('time')
 
