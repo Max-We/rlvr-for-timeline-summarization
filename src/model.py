@@ -48,22 +48,12 @@ def query_gpt(model: str, raw_prompt: str):
     return response.choices[0].message.content
 
 
-# def query_qwen_local(model: str, raw_prompt: str):
-#     try:
-#         response = local_client.chat.completions.create(
-#             model=model,
-#             messages=[{"role": "user", "content": raw_prompt}]
-#         )
-#         return response.choices[0].message.content
-#     except Exception as e:
-#         return f"Error connecting to local model: {e}"
-
 def query_qwen_local(model: str, raw_prompt: str):
     try:
-        response = local_client.completions.create(
+        response = local_client.completions.create( # using non-chat completions, because we pass ChatML string directly
             model=model,
             prompt=raw_prompt,
-            max_tokens=8000,
+            max_tokens=8000, # depends on the model, but has to be set to avoid max_length truncation (default quite low)
             timeout=300*5,
         )
 
