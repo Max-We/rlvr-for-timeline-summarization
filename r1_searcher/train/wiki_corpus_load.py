@@ -1,4 +1,3 @@
-
 from flask import Flask, request, jsonify
 import faiss
 import numpy as np
@@ -15,12 +14,13 @@ def load_corpus(file_path):
         corpus = [line.strip("\n") for line in corpus]
     return corpus
 
-# 创建 Flask 应用
+
+# Create Flask app
 app = Flask(__name__)
 
 @app.route("/queries", methods=["POST"])
 def query():
-    # 从请求中获取查询向量
+    # Get query vectors from the request
     data = request.json
 
     queries = data["queries"]
@@ -31,10 +31,10 @@ def query():
     query_embeddings = model.encode_queries(queries)
 
     all_answers = []
-    D, I = index.search(query_embeddings, k=k)  # 假设返回前3个结果
+    D, I = index.search(query_embeddings, k=k)  # Assume returning the top k results
     for idx in I:
-        answers_for_query = [corpus[i] for i in idx[:k]] # 找出该query对应的k个答案
-        all_answers.append(answers_for_query)  # 将该query的答案列表存储
+        answers_for_query = [corpus[i] for i in idx[:k]]  # Find the k answers corresponding to the query
+        all_answers.append(answers_for_query)  # Store the list of answers for this query
 
     return jsonify({"queries": queries, "answers": all_answers})
 
@@ -49,9 +49,9 @@ if __name__ == "__main__":
         use_fp16=False,
     )
 
-    print("模型已加载完毕")
+    print("Model loaded successfully")
 
-    # 加载语料库
+    # Load corpus
     if data_type == 'hotpotqa':
         file_path = "/opt/aps/workdir/sht-RAG_RL/train/wiki_server/data/enwiki-20171001-pages-meta-current-withlinks-abstracts.tsv"
     elif data_type =="all":
@@ -66,9 +66,9 @@ if __name__ == "__main__":
         file_path = "/opt/aps/workdir/input/data/enwiki-20171001-pages-meta-current-withlinks-abstracts.tsv"
     corpus = load_corpus(file_path)
 
-    print(f"语料库已加载完毕-{len(corpus)}")
+    print(f"Corpus loaded successfully - {len(corpus)}")
 
-    # 加载建好的索引
+    # Load the built index
     if data_type == 'hotpotqa':
         index_path = "/opt/aps/workdir/sht-RAG_RL/train/wiki_server/data/enwiki-abs-index_w_title-bge-large-en-v1.5.bin"
     elif data_type=="all":
@@ -83,9 +83,8 @@ if __name__ == "__main__":
         index_path = "/opt/aps/workdir/sht-RAG_RL/train/wiki_server/data/enwiki-abs-index_w_title-bge-large-en-v1.5.bin"
     index = faiss.read_index(index_path)
 
-    print("索引已经建好")
-# /opt/aps/workdir/input/data/enwiki-20171001-pages-meta-current-withlinks-abstracts.tsv
+    print("Index is ready")
+    # /opt/aps/workdir/input/data/enwiki-20171001-pages-meta-current-withlinks-abstracts.tsv
 
-    app.run(host="0.0.0.0", port=port, debug=False)  # 在本地监听端口5003
-    print("可以开始查询")
-
+    app.run(host="0.0.0.0", port=port, debug=False)  # Listen on the specified port
+    print("Ready for queries")
