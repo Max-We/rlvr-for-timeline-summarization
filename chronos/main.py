@@ -33,7 +33,7 @@ import argparse
 parser = argparse.ArgumentParser()
 parser.add_argument('--max_round', type=int, default=5, help='Rounds of Question')
 parser.add_argument('--model_name', type=str, default='qwen2.5-72b-instruct', help='Model')
-parser.add_argument('--dataset', type=str, choices=['open', 'crisis', 't17'], default='open', help='Dataset used')
+parser.add_argument('--dataset', type=str, choices=['open', 'crisis', 't17', 'entities'], default='open', help='Dataset used')
 parser.add_argument('--rewrite_baseline', action='store_true')
 parser.add_argument('--question_exs', action='store_true')
 parser.add_argument('--output', type=str, default='outputs')
@@ -213,7 +213,7 @@ def evaluate(args):
         num_dates = len(ground_truth.get_dates())
         
         begin_time = time.time()
-        if dataset in ['crisis', 't17']:
+        if dataset in ['crisis', 't17', 'entities']:
             predicts = generate(args, query, model, num_dates=num_dates, search_engine=f"{dataset} {keyword}")
         else:
             predicts = generate(args, query, model, num_dates=num_dates, freshness=keyword.split('_')[-1].replace('.', '-'))
