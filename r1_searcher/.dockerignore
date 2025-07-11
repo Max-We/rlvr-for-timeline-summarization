@@ -1,0 +1,2 @@
+# ignore all py files with modal in the name
+**/*run_modal*.py
