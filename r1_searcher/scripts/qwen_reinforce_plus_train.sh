@@ -1,4 +1,22 @@
+# --- Argument Parsing ---
+# Check if all required arguments are provided
+if [ -z "$8" ]; then
+  echo "❌ Error: Missing arguments."
+  exit 1
+fi
 
+# Assign positional arguments to named variables for clarity
+SAVE_MODEL_NAME="$1"
+TOKENIZER_PATH="$2"
+PORT="$3"
+DATA_PATH="$4"
+N_GPUS_REF=${5:-4}
+N_GPUS_ACT=${6:-4}
+TBS=${7:-256}
+RBS=${8:-64}
+N_SAMPLES=${9:-16}
+ZERO_STAGE=${10:-2}
+TENSOR_PARALLEL_SIZE=${11:-2}
 
 # NODE_RANK=$1
 
@@ -7,47 +25,39 @@ export NUMEXPR_MAX_THREADS=128
 export RAY_DEDUP_LOGS=0
 
 # Your wandb token
-wandb_token=xxx
+#wandb_token=xxx
 # sudo rm -rf ~/.netrc
-export WANDB_API_KEY=xxx
+#export WANDB_API_KEY=xxx
 
 # Path of training data
-DATA_PATH=/opt/aps/workdir/sht-RAG_RL/datasets/rollout/rollout_10/not_rollout_with_idx.jsonl
+#DATA_PATH=/opt/aps/workdir/sht-RAG_RL/datasets/rollout/rollout_10/not_rollout_with_idx.jsonl
 # /home/songhuatong/OpenRLHF/data/demo_dataset
 #
 # Path of backbone model(DeepSeek-R1-Distill-Qwen-1.5B)
-TOKENIZER_PATH=/opt/aps/workdir/model/Qwen2.5-7B
 export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
-N_SAMPLES=16
 EPISODE=10000
 WARMUP=0.0
-TBS=256
-RBS=64
 KL=0.0
 LR=2e-6
 MAX_LENGTH=29000
-PORT=1278
 TEMP=1.0
-
-SAVE_MODEL_NAME=xxx
-
 GROUP_METHOD=normal
 
-LOG_BASE=log
+LOG_BASE=/output/logs
 
-mkdir -p /opt/aps/workdir/sht-RAG_RL/results/$SAVE_MODEL_NAME
-mkdir -p /opt/aps/workdir/sht-RAG_RL/results/ckpts
-mkdir -p /opt/aps/workdir/sht-RAG_RL/results/$SAVE_MODEL_NAME/server
+mkdir -p /output/results/$SAVE_MODEL_NAME
+mkdir -p /output/results/ckpts
+mkdir -p /output/results/$SAVE_MODEL_NAME/server
 mkdir -p $LOG_BASE/server/
 
 ray job submit --address="http://127.0.0.1:8267" \
    -- python3 -m openrlhf.cli.train_ppo_ray \
    --ref_num_nodes 1 \
-   --ref_num_gpus_per_node 4 \
+   --ref_num_gpus_per_node $N_GPUS_REF \
    --actor_num_nodes 1 \
-   --actor_num_gpus_per_node 4 \
+   --actor_num_gpus_per_node $N_GPUS_ACT \
    --vllm_num_engines 1 \
-   --vllm_tensor_parallel_size 2 \
+   --vllm_tensor_parallel_size $TENSOR_PARALLEL_SIZE \
    --colocate_actor_ref \
    --pretrain ${TOKENIZER_PATH} \
    --remote_rm_url http://localhost:${PORT}/get_reward \
@@ -65,7 +75,7 @@ ray job submit --address="http://127.0.0.1:8267" \
    --n_samples_per_prompt $N_SAMPLES \
    --prompt_max_len 1024 \
    --generate_max_len $MAX_LENGTH \
-   --zero_stage 2 \
+   --zero_stage $ZERO_STAGE \
    --bf16 \
    --load_checkpoint \
    --actor_learning_rate $LR \
@@ -81,6 +91,6 @@ ray job submit --address="http://127.0.0.1:8267" \
    --temperature $TEMP \
    --overlap_comm \
    --packing_samples \
-   --use_wandb ${wandb_token} \
+   --use_wandb ${WANDB_API_KEY} \
    --wandb_run_name $SAVE_MODEL_NAME \
    # --apply_chat_template \

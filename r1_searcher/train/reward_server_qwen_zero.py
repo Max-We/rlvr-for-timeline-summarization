@@ -1,12 +1,15 @@
 import argparse
 import re
 import json
+from datetime import datetime
+
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 import datasets
 import random
 from openrlhf.utils.logging_utils import init_logger
+from tqdm import tqdm
 from transformers import AutoTokenizer
 # from symeval import EvaluatorMathBatch
 import sys
@@ -15,77 +18,81 @@ import re
 import string
 from collections import Counter
 import pickle
+from tilse.data.timelines import Timeline as TilseTimeline
+from tilse.data.timelines import GroundTruth as TilseGroundTruth
+from tilse.evaluation import rouge
+from llm_output_parser import parse_jsons, parse_json
 
 logger = init_logger(__name__)
 
-def normalize_answer(s):
-    def remove_articles(text):
-        return re.sub(r"\b(a|an|the)\b", " ", text)
+# def normalize_answer(s):
+#     def remove_articles(text):
+#         return re.sub(r"\b(a|an|the)\b", " ", text)
+#
+#     def white_space_fix(text):
+#         return " ".join(text.split())
+#
+#     def remove_punc(text):
+#         exclude = set(string.punctuation + "".join(["‘", "’", "´", "`"]))
+#         return "".join(ch if ch not in exclude else " " for ch in text)
+#
+#     def lower(text):
+#         return text.lower()
+#
+#     def replace_underscore(text):
+#         return text.replace("_", " ")
+#
+#     return white_space_fix(remove_articles(remove_punc(lower(replace_underscore(s)))))
 
-    def white_space_fix(text):
-        return " ".join(text.split())
 
-    def remove_punc(text):
-        exclude = set(string.punctuation + "".join(["‘", "’", "´", "`"]))
-        return "".join(ch if ch not in exclude else " " for ch in text)
+# def bool_mapping(s):
+#     if s == "True":
+#         return "yes"
+#     elif s == "False":
+#         return "no"
+#     else:
+#         return s
 
-    def lower(text):
-        return text.lower()
-
-    def replace_underscore(text):
-        return text.replace("_", " ")
-
-    return white_space_fix(remove_articles(remove_punc(lower(replace_underscore(s)))))
-
-
-def bool_mapping(s):
-    if s == "True":
-        return "yes"
-    elif s == "False":
-        return "no"
-    else:
-        return s
-
-def exact_match_score(prediction, ground_truth):
-    return normalize_answer(bool_mapping(prediction)) == normalize_answer(
-        bool_mapping(ground_truth)
-    )
-
-def cover_exact_match_score_1(prediction, ground_truth):
-
-    pre_list = normalize_answer(bool_mapping(prediction)).split(" ")
-    ground_list = normalize_answer(bool_mapping(ground_truth)).split(" ")
-
-    # 不考虑顺序和连续
-    return all(ground in pre_list for ground in ground_list)
-
-def f1_score(prediction, ground_truth):
-    normalized_prediction = normalize_answer(bool_mapping(prediction))
-    normalized_ground_truth = normalize_answer(bool_mapping(ground_truth))
-
-    ZERO_METRIC = (0, 0, 0)
-
-    if (
-        normalized_prediction in ["yes", "no", "noanswer"]
-        and normalized_prediction != normalized_ground_truth
-    ):
-        return ZERO_METRIC
-    if (
-        normalized_ground_truth in ["yes", "no", "noanswer"]
-        and normalized_prediction != normalized_ground_truth
-    ):
-        return ZERO_METRIC
-
-    prediction_tokens = normalized_prediction.split()
-    ground_truth_tokens = normalized_ground_truth.split()
-    common = Counter(prediction_tokens) & Counter(ground_truth_tokens)
-    num_same = sum(common.values())
-    if num_same == 0:
-        return ZERO_METRIC
-    precision = 1.0 * num_same / len(prediction_tokens)
-    recall = 1.0 * num_same / len(ground_truth_tokens)
-    f1 = (2 * precision * recall) / (precision + recall)
-    return f1, precision, recall
+# def exact_match_score(prediction, ground_truth):
+#     return normalize_answer(bool_mapping(prediction)) == normalize_answer(
+#         bool_mapping(ground_truth)
+#     )
+#
+# def cover_exact_match_score_1(prediction, ground_truth):
+#
+#     pre_list = normalize_answer(bool_mapping(prediction)).split(" ")
+#     ground_list = normalize_answer(bool_mapping(ground_truth)).split(" ")
+#
+#     # 不考虑顺序和连续
+#     return all(ground in pre_list for ground in ground_list)
+#
+# def f1_score(prediction, ground_truth):
+#     normalized_prediction = normalize_answer(bool_mapping(prediction))
+#     normalized_ground_truth = normalize_answer(bool_mapping(ground_truth))
+#
+#     ZERO_METRIC = (0, 0, 0)
+#
+#     if (
+#         normalized_prediction in ["yes", "no", "noanswer"]
+#         and normalized_prediction != normalized_ground_truth
+#     ):
+#         return ZERO_METRIC
+#     if (
+#         normalized_ground_truth in ["yes", "no", "noanswer"]
+#         and normalized_prediction != normalized_ground_truth
+#     ):
+#         return ZERO_METRIC
+#
+#     prediction_tokens = normalized_prediction.split()
+#     ground_truth_tokens = normalized_ground_truth.split()
+#     common = Counter(prediction_tokens) & Counter(ground_truth_tokens)
+#     num_same = sum(common.values())
+#     if num_same == 0:
+#         return ZERO_METRIC
+#     precision = 1.0 * num_same / len(prediction_tokens)
+#     recall = 1.0 * num_same / len(ground_truth_tokens)
+#     f1 = (2 * precision * recall) / (precision + recall)
+#     return f1, precision, recall
 
 
 def normalize_text(text):
@@ -105,22 +112,15 @@ def strip_sequence(text, pad_token, eos_token):
     text = re.sub(pattern, "", text)
     return text
 
-
 def extract_answer_math(s):
     return s.split("<answer>")[-1].split("</answer>")[0].strip()
-
-def normalize_text(text):
-    text = re.sub("[,.:\"'\[\]\-=\+\\|!@#$%^&*();<>?/！￥…（）—\{\}：”“《》？]", " ", text.lower())
-    text = re.sub("import\s[a-zA-Z\.]+(\sas\s[a-zA-Z\.]+)\n", " ", text)
-    text = re.sub("\s+", " ", text)
-    return text.strip()
 
 
 class MathRuleProxy:
     def __init__(self, args):
-        eval_dataset = datasets.load_from_disk(args.data_path).to_list()
-        self.eval_data_dict = self.get_answer_dict(eval_dataset)
+        self.eval_data_dict = self.get_answer_timelines(args.data_path)
         print(len(self.eval_data_dict))
+        self.evaluator = rouge.TimelineRougeEvaluator(measures=["rouge_1", "rouge_2"])
         self.tokenizer = AutoTokenizer.from_pretrained(args.reward_pretrain, trust_remote_code=True, use_fast=True)
         self.log_file = args.log_file
         self.avg_length_dict = []
@@ -141,11 +141,29 @@ class MathRuleProxy:
             "check",
         ]
 
-    def get_answer_dict(self, eval_dataset):
-        eval_data_dict = {}
-        for item in eval_dataset:
-            eval_data_dict[normalize_text(item["question"])] = item["answer"]
-        return eval_data_dict
+    def get_answer_timelines(self, eval_dataset):
+        with open(eval_dataset, 'r') as f:
+            timeline_map = {}
+            for entry in f:
+                entry = eval(entry.strip('\n'))
+                domain = entry["question"]
+                tl = entry["answer"]
+                if tl:
+                    gt = {}
+                    for ts, event in eval(tl): # careful: this requires your training data to be in correct json format!
+                        ts = ts.replace(' ', '')
+                        if "T" not in ts:  # entities
+                            ts = datetime.strptime(ts, '%Y-%m-%d%H:%M:%S')
+                        elif ts.count('-') == 2:
+                            ts = datetime.strptime(ts, '%Y-%m-%dT00:00:00').date()
+                        elif ts.count('-') == 1:
+                            ts = datetime.strptime(ts, '%Y-%mT00:00:00').date()
+                        else:
+                            ts = datetime.strptime(ts, '%YT00:00:00').date()
+                        gt[ts] = event
+                    # Assumption: 1 timeline per domain
+                    timeline_map[domain] = TilseGroundTruth([TilseTimeline(gt)])
+        return timeline_map
 
     def get_qa(self, query):
         remove_prefix = " ".join(query.split("\n\nUser:")[1:])
@@ -157,8 +175,50 @@ class MathRuleProxy:
         query = normalize_text(query)
         return self.eval_data_dict[query]
 
+    def post_process_llm(self, output):
+        """Processes the direct LLM output -> json"""
+        try:
+            try:
+                result = parse_json(output)
+                assert isinstance(result, list) == True
+            except:
+                result = parse_jsons(output)
+                assert isinstance(result, list) == True
+            output = result
+        except Exception as e:
+            print("Postprocessing failed", e)
+            print("Original content", output)
+            return ""
+
+        return output
+
+    def post_process_json(self, json_output):
+        """Processes the json output from LLM to a timeline dictionary"""
+        pred_timeline = {}
+        for tl in json_output:
+            try:
+                ts, event = tl['start'], tl['summary']
+                if ts.count('-') == 2:
+                    ts = datetime.strptime(ts, '%Y-%m-%d').date()
+                elif ts.count('-') == 1:
+                    ts = datetime.strptime(ts, '%Y-%m').date()
+                else:
+                    ts = datetime.strptime(ts, '%Y').date()
+                if ts not in pred_timeline:
+                    pred_timeline[ts] = [event]
+                else:
+                    pred_timeline[ts].append(event)
+            except:  # wrong timestamp format, discard it
+                pass
+
+        return pred_timeline
+
     def get_query_pred(self, query):
-        return extract_answer_math(query)
+        tl_string = extract_answer_math(query)
+        tl_json = self.post_process_llm(tl_string)
+        tl_dict = self.post_process_json(tl_json)
+        tl = TilseTimeline(tl_dict)
+        return tl
 
     def get_reward(self, queries):
         preds = []
@@ -182,8 +242,9 @@ class MathRuleProxy:
 
         scores = []
         for t in range(len(queries)):
-            f1_score_now, _ , _ = f1_score(preds[t], answers[t])
-            scores.append(float(f1_score_now))
+            rogue_scores =  self.evaluator.evaluate_align_date_costs(preds[t], answers[t])
+            reward_score = rogue_scores['rouge_1']['f_score']
+            scores.append(float(reward_score))
 
         length_scores = []
         pattern_scores = []
@@ -203,6 +264,9 @@ class MathRuleProxy:
             count_5 = solutions[i].count("<|begin_of_documents|>")
             count_6 = solutions[i].count("<|end_of_documents|>")
             count_7 = solutions[i].count("<|begin_of_documents|>\n(1)")
+
+            if len(preds[i]) == 0: # no prediction / error in the parsing
+                format_punishment = True
 
             if count_1 == count_2 == count_3 == count_4 == count_5 == count_6 == count_7:
                 pass

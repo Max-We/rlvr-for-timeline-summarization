@@ -3,38 +3,37 @@ from tqdm import tqdm
 
 
 def preprocess_data(data, input_template=None, input_key="input", apply_chat_template=None) -> str:
-    if apply_chat_template:
-        question = data["question"]
-        idx = data["idx"]
+    question = data["question"]
+    idx = data["idx"]
+    assert "domain" in data, "Domain information is missing in the data."
+    assert "tl_len" in data, "Timeline length information is missing in the data."
+    domain = data["domain"]
+    tl_len = data["tl_len"]
 
+    if apply_chat_template:
         messages_chat=[
-            {"role": "system","content": """You are a helpful assistant.
-Given a question, you should answer it by first thinking about the reasoning process in the mind and then providing the final answer.
-The output format of reasoning process and final answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
-During the thinking process, **you can perform searching for uncertain knowledge** if necessary with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**.
+            {"role": "system","content": f"""You are a helpful assistant.
+Given a topic, you should generate a timeline about it by first thinking about the reasoning process in the mind and then providing the final answer.
+Directly output your answer in the following format, as a list with k={tl_len} items: [{{"start": <date|format as "2023-02-02", cannot be empty, must include specific year, month, and day>, "summary": "<event description|no quotes allowed>"}}, ...] ## example with k=1 entry: [{{"start": "2023-02-02", "summary": "An event happens."}}]]
+The output format of reasoning process and final timeline answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final timeline answer here </answer>".
+During the thinking process, **you should perform searching for background knowledge** with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**.
 Then, the search system will provide you with the retrieval information with the format of "<|begin_of_documents|> ...search results... <|end_of_documents|>"."""},
             {"role": "user", "content":question}
         ]
-
-
         prompt = apply_chat_template(messages_chat, tokenize=False, add_generation_prompt=True) + "<think>"
-
     else:
-
-        base_prompt = """The User asks a question, and the Assistant solves it.
-The Assistant first thinks about the reasoning process in the mind and then provides the User with the final answer.
-The output format of reasoning process and final answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
-During the thinking process, **the Assistant can perform searching** for uncertain knowledge if necessary with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**.
+        base_prompt = f"""The User provides a topic, and the assistant generates a timeline for it.
+Given a topic, the assistant should generate a timeline about it by first thinking about the reasoning process in the mind and then providing the final answer.
+The assistant outputs the answer directly in the following format, as a list with k={tl_len} items: [{{"start": <date|format as "2023-02-02", cannot be empty, must include specific year, month, and day>, "summary": "<event description|no quotes allowed>"}}, ...] ## example with k=1 entry: [{{"start": "2023-02-02", "summary": "An event happens."}}]]
+The output format of reasoning process and final timeline answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
+During the thinking process, **the Assistant should perform searching for background knowledge** with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**.
 Then, the search system will provide the Assistant with the retrieval information with the format of "<|begin_of_documents|> ...search results... <|end_of_documents|>".
 
 User:{question}
 Assistant: <think>"""
+        prompt = base_prompt
 
-        question = data["question"]
-        idx = data["idx"]
-        prompt = base_prompt.format(question=question)
-
-    return str(idx) + "<|idx_prompt_split|>" + prompt
+    return domain + "<|domain_idx_split|>" + str(idx) + "<|idx_prompt_split|>" + prompt
 
 
 class PromptDataset(Dataset):

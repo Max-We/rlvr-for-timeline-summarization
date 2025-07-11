@@ -28,17 +28,17 @@ logger = init_logger(__name__)
 import json
 import requests
 from bs4 import BeautifulSoup
-import wikipediaapi
+# import wikipediaapi
 from urllib.parse import unquote
 from urllib.request import urlopen
 from urllib.parse import urlparse
-import wikipedia
+# import wikipedia
 from requests.exceptions import Timeout
 from tqdm import tqdm #这个没有
 import time
 import concurrent #这个没有
 from concurrent.futures import ThreadPoolExecutor
-import pdfplumber #这个没有
+# import pdfplumber #这个没有
 from io import BytesIO
 import re
 import string
@@ -48,7 +48,7 @@ from typing import Optional, Tuple
 from typing import List
 
 import multiprocessing #没有
-from openai import OpenAI
+# from openai import OpenAI
 import sys
 import os
 from datasets import load_dataset
@@ -1079,9 +1079,12 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
 
         all_prompts = sum([[prompt] * args.n_samples_per_prompt for prompt in all_prompts], [])
         prompts_w_idx_dict = []
+        idx_domain_map = {}
         for idx_w_prompt in all_prompts:
-            idx, prompt = idx_w_prompt.split("<|idx_prompt_split|>")
+            domain, rest = idx_w_prompt.split("<|domain_idx_split|>")
+            idx, prompt = rest.split("<|idx_prompt_split|>")
             prompts_w_idx_dict.append({"idx": idx, "prompt": prompt})
+            idx_domain_map[idx] = domain
         # 从这里开始加检索功能
         # all_prompt_token_ids = self.tokenize_fn(all_prompts, self.prompt_max_len, padding=False)["input_ids"]
         stop_tokens = ["<|end_of_query|>"]
@@ -1107,6 +1110,7 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                 outputs_ray = llm.generate.remote(ds['prompt'], sampling_params)
                 outputs = ray.get(outputs_ray)
                 query_list=[]
+                domain_list=[]
                 for q, output in enumerate(outputs):
 
                     prompt = output.prompt
@@ -1145,6 +1149,7 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                         query = " ".join(query.split())
                         if query: #开始检索
                             query_list.append(query)
+                            domain_list.append(idx_domain_map[idx])
                             retrieve_num_count += 1
                             original_data = {
                                 "idx":idx,
@@ -1187,7 +1192,7 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                 # print("query-list:",query_list)
                 if len(query_list)!=0:
                     topk = 3
-                    response = requests.post(url_wiki, json={"queries": query_list, "k": topk}) # query_list实际上是query的列表。其它的似乎无法传入列表，要改成循环
+                    response = requests.post(url_wiki, json={"queries": query_list, "k": topk, "domains": domain_list}) # query_list实际上是query的列表。其它的似乎无法传入列表，要改成循环
                     if response.status_code == 200:
                         result = response.json()
                         answers = result["answers"]
