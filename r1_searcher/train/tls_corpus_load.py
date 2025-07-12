@@ -100,6 +100,7 @@ if __name__ == "__main__":
         "/input/model/bge-large-en-v1.5",
         query_instruction_for_retrieval="Represent this sentence for searching relevant passages:",
         use_fp16=False,
+        devices=["cuda:2"]
     )
 
     print("Model loaded successfully")
