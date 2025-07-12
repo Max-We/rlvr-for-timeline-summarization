@@ -18,9 +18,9 @@ def run():
     os.makedirs("/input/model", exist_ok=True)
 
     # use huggingface
-    # qwen_cmd = "huggingface-cli download Qwen/Qwen2.5-7B --local-dir /input/model/Qwen2.5-7B"
-    # bge_cmd = "huggingface-cli download BAAI/bge-large-en-v1.5 --local-dir /input/model/bge-large-en-v1.5"
-    qwen_rag_cmd = "huggingface-cli download XXsongLALA/Qwen-2.5-7B-base-RAG-RL --local-dir /input/model/Qwen-2.5-7B-base-RAG-RL"
+    # qwen_cmd = "huggingface-cli download Qwen/Qwen2.5-7B --local-dir /input/model/Qwen2.5-7B --local-dir-use-symlinks False""
+    # bge_cmd = "huggingface-cli download BAAI/bge-large-en-v1.5 --local-dir /input/model/bge-large-en-v1.5 --local-dir-use-symlinks False""
+    qwen_rag_cmd = "huggingface-cli download XXsongLALA/Qwen-2.5-7B-base-RAG-RL --local-dir /input/model/Qwen-2.5-7B-base-RAG-RL --local-dir-use-symlinks False"
 
     # print("Downloading Qwen3.5-7B model...")
     # os.system(qwen_cmd)

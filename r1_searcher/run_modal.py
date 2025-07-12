@@ -14,7 +14,8 @@ vol_in = modal.Volume.from_name("r1-volume-in")
 vol_out = modal.Volume.from_name("r1-volume-out")
 
 @app.function(
-    image= modal.Image.from_registry("mw2000/r1-tls:5"),
+    # image=modal.Image.from_registry("mw2000/r1-tls:8"),
+    image= modal.Image.from_registry("mw2000/r1-tls:latest", force_build=True), # force build as long as project files change else modal will use cached image
     gpu=f"{GPU}:{N_GPU}",
     volumes={"/input": vol_in.read_only(), "/output": vol_out},
     timeout=60*60*24,  # 24 hours
@@ -128,7 +129,7 @@ def run():
     domain = "entities"
     rag_server_port = 5003
     reward_server_port = 1278
-    model_path_or_name = "/input/model/Qwen2.5-7B"
+    model_path_or_name = "/input/model/Qwen-2.5-7B-base-RAG-RL"
     model_out_name = model_path_or_name.split("/")[-1] + "-trained"
 
     # Define log file paths
