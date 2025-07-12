@@ -93,13 +93,13 @@ logger = init_logger(__name__)
 #     recall = 1.0 * num_same / len(ground_truth_tokens)
 #     f1 = (2 * precision * recall) / (precision + recall)
 #     return f1, precision, recall
-
-
-def normalize_text(text):
-    text = re.sub("[,.:\"'\[\]\-=\+\\|!@#$%^&*();<>?/！￥…（）—\{\}：”“《》？]", " ", text.lower())
-    text = re.sub("import\s[a-zA-Z\.]+(\sas\s[a-zA-Z\.]+)\n", " ", text)
-    text = re.sub("\s+", " ", text)
-    return text.strip()
+#
+#
+# def normalize_text(text):
+#     text = re.sub("[,.:\"'\[\]\-=\+\\|!@#$%^&*();<>?/！￥…（）—\{\}：”“《》？]", " ", text.lower())
+#     text = re.sub("import\s[a-zA-Z\.]+(\sas\s[a-zA-Z\.]+)\n", " ", text)
+#     text = re.sub("\s+", " ", text)
+#     return text.strip()
 
 def strip_sequence(text, pad_token, eos_token):
     pad_token_escaped = re.escape(pad_token)
@@ -172,7 +172,7 @@ class MathRuleProxy:
         return question, solution
 
     def get_query_answer(self, query):
-        query = normalize_text(query)
+        # query = normalize_text(query) # this is bad because it removes domain-specific signs in tls
         return self.eval_data_dict[query]
 
     def post_process_llm(self, output):
@@ -242,8 +242,11 @@ class MathRuleProxy:
 
         scores = []
         for t in range(len(queries)):
-            rogue_scores =  self.evaluator.evaluate_align_date_costs(preds[t], answers[t])
-            reward_score = rogue_scores['rouge_1']['f_score']
+            if len(preds[t]) == 0:
+                reward_score = 0.0
+            else:
+                rogue_scores =  self.evaluator.evaluate_align_date_costs(preds[t], answers[t])
+                reward_score = rogue_scores['rouge_1']['f_score']
             scores.append(float(reward_score))
 
         length_scores = []
@@ -265,8 +268,9 @@ class MathRuleProxy:
             count_6 = solutions[i].count("<|end_of_documents|>")
             count_7 = solutions[i].count("<|begin_of_documents|>\n(1)")
 
-            if len(preds[i]) == 0: # no prediction / error in the parsing
-                format_punishment = True
+            # Todo: check if punishing json formatting in answer is necessary
+            # if len(preds[i]) == 0: # no prediction / error in the parsing
+            #     format_punishment = True
 
             if count_1 == count_2 == count_3 == count_4 == count_5 == count_6 == count_7:
                 pass
