@@ -1085,32 +1085,32 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
             idx, prompt = rest.split("<|idx_prompt_split|>")
             prompts_w_idx_dict.append({"idx": idx, "prompt": prompt})
             idx_domain_map[idx] = domain
-        # 从这里开始加检索功能
+        # Start adding retrieval functionality from here
         # all_prompt_token_ids = self.tokenize_fn(all_prompts, self.prompt_max_len, padding=False)["input_ids"]
         stop_tokens = ["<|end_of_query|>"]
         batch_size = (len(prompts_w_idx_dict) + len(llms) - 1) // len(llms)
         # print("llms-len:",len(llms))
         all_outputs = []
-        for i, llm in enumerate(llms): # 每个llm都执行若干group推理(每个gruop要进行多次rollout)
+        for i, llm in enumerate(llms):  # Each llm performs several group inferences (each group requires multiple rollouts)
 
-            idx_w_prompt_part = prompts_w_idx_dict[i * batch_size : (i + 1) * batch_size]
+            idx_w_prompt_part = prompts_w_idx_dict[i * batch_size: (i + 1) * batch_size]
             # print("idx_w_prompt_part:",idx_w_prompt_part)
-            data_keys = ["prompt" , "idx"]
+            data_keys = ["prompt", "idx"]
             ds = Dataset.from_dict({key: [d[key] for d in idx_w_prompt_part] for key in data_keys})
             # print("ds:",ds)
 
-            finished_all_list=[]
+            finished_all_list = []
             continued_answer = copy.deepcopy(idx_w_prompt_part)
 
-            for t in range(11): # 每条都执行11次推理，目的就是推理出 完整的 solution，尽可能让需要检索的query全出现
+            for t in range(11):  # Each item is inferred 11 times, the purpose is to deduce a complete solution and make all queries that need to be retrieved appear as much as possible
                 finished_texts = []
                 continued_texts = []
                 sampling_params = SamplingParams(temperature=1, top_p=0.95, max_tokens=512, stop=stop_tokens)
 
                 outputs_ray = llm.generate.remote(ds['prompt'], sampling_params)
                 outputs = ray.get(outputs_ray)
-                query_list=[]
-                domain_list=[]
+                query_list = []
+                domain_list = []
                 for q, output in enumerate(outputs):
 
                     prompt = output.prompt
@@ -1123,19 +1123,19 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                     else:
                         input_token_ids = continued_answer[q]["prompt_ids"]
 
-                    retrieve_num_count = continued_answer[q].get("retrieve_num_count",0)
+                    retrieve_num_count = continued_answer[q].get("retrieve_num_count", 0)
 
                     all_token_ids = list(output.prompt_token_ids) + list(output.outputs[0].token_ids)
                     output_token_ids = all_token_ids[len(input_token_ids):]
 
-                    if t == 8: #检索次数太多了，直接停掉，就是未完成
+                    if t == 8:  # Too many retrieval attempts, stop directly, meaning it's incomplete
 
                         original_data = {
-                            "idx":idx,
-                            "prompt_ids":input_token_ids,
-                            "response_ids":output_token_ids,
-                            "retrieve_num_count" : retrieve_num_count
-                                }
+                            "idx": idx,
+                            "prompt_ids": input_token_ids,
+                            "response_ids": output_token_ids,
+                            "retrieve_num_count": retrieve_num_count
+                        }
 
                         if original_data["response_ids"] == None:
                             print(f"Here 1,Why this response_ids is None???,{original_data}")
@@ -1143,44 +1143,44 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                         finished_texts.append(original_data)
                         continue
 
-                    if "<|begin_of_query|>" in generated_text and stop_reason=="<|end_of_query|>":
+                    if "<|begin_of_query|>" in generated_text and stop_reason == "<|end_of_query|>":
                         query = generated_text.split("<|begin_of_query|>")[-1].split("<|end_of_query|>")[0]
-                        query = query.replace('"',"").strip()
+                        query = query.replace('"', "").strip()
                         query = " ".join(query.split())
-                        if query: #开始检索
+                        if query:  # Start retrieval
                             query_list.append(query)
                             domain_list.append(idx_domain_map[idx])
                             retrieve_num_count += 1
                             original_data = {
-                                "idx":idx,
-                                "prompt":prompt + generated_text.strip(),
-                                "prompt_ids":input_token_ids,
-                                "response_ids":output_token_ids,
-                                "retrieve_num_count" : retrieve_num_count
-                                }
+                                "idx": idx,
+                                "prompt": prompt + generated_text.strip(),
+                                "prompt_ids": input_token_ids,
+                                "response_ids": output_token_ids,
+                                "retrieve_num_count": retrieve_num_count
+                            }
                             if original_data["response_ids"] == None:
                                 print(f"Here 2,Why this response_ids is None???,{original_data}")
                                 time.sleep(10)
                             continued_texts.append(original_data)
                             # print("(1)ori-dict:",original_data)
-                        else: #这个是query没有按照规定格式的 ，直接停止了，之后可能需要优化
+                        else:  # This is when the query is not in the specified format, it stops directly, and may need optimization later
                             original_data = {
-                            "idx":idx,
-                            "prompt_ids":input_token_ids,
-                            "response_ids":output_token_ids,
-                            "retrieve_num_count" : retrieve_num_count
-                                }
+                                "idx": idx,
+                                "prompt_ids": input_token_ids,
+                                "response_ids": output_token_ids,
+                                "retrieve_num_count": retrieve_num_count
+                            }
                             if original_data["response_ids"] == None:
                                 print(f"Here 3,Why this response_ids is None???,{original_data}")
                                 time.sleep(10)
                             finished_texts.append(original_data)
                             # print("(2)ori-dict:",original_data)
-                    else: #生成结束
+                    else:  # Generation ends
                         original_data = {
-                        "idx":idx,
-                        "prompt_ids":input_token_ids,
-                        "response_ids":output_token_ids,
-                        "retrieve_num_count" : retrieve_num_count
+                            "idx": idx,
+                            "prompt_ids": input_token_ids,
+                            "response_ids": output_token_ids,
+                            "retrieve_num_count": retrieve_num_count
                         }
                         finished_texts.append(original_data)
                         if original_data["response_ids"] == None:
@@ -1190,15 +1190,16 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
 
                 assert len(query_list) == len(continued_texts), "Error in len of query_list and continued_texts"
                 # print("query-list:",query_list)
-                if len(query_list)!=0:
+                if len(query_list) != 0:
                     topk = 3
-                    response = requests.post(url_wiki, json={"queries": query_list, "k": topk, "domains": domain_list}) # query_list实际上是query的列表。其它的似乎无法传入列表，要改成循环
+                    # query_list is actually a list of queries. Others don't seem to accept a list, so it needs to be changed to a loop
+                    response = requests.post(url_wiki, json={"queries": query_list, "k": topk, "domains": domain_list})
                     if response.status_code == 200:
                         result = response.json()
                         answers = result["answers"]
                         for k in range(len(answers)):
-                            retrieve_docs = answers[k] # answers[0]里包含topk个response。这里的k：第k个查询，第k个答案，一一对应
-                            continued_text_now = copy.deepcopy(continued_texts[k]) #这里为什么是index k
+                            retrieve_docs = answers[k] # answers[0] contains topk responses. Here k: the k-th query, the k-th answer, one-to-one correspondence
+                            continued_text_now = copy.deepcopy(continued_texts[k])  # Why is it index k here
                             if len(retrieve_docs)>0:
                                 doc_content_list = []
                                 for j in range(len(retrieve_docs)):
@@ -1216,11 +1217,11 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                         raise Exception("Error in response: the status code is not 200!")
 
                 finished_all_list.extend(finished_texts)
-                if len(continued_texts)==0:
+                if len(continued_texts) == 0:
                     if len(finished_all_list) != len(idx_w_prompt_part):
                         time.sleep(20)
-                        print("finished_all_list:",finished_all_list)
-                        print("idx_w_prompt_part:",idx_w_prompt_part)
+                        print("finished_all_list:", finished_all_list)
+                        print("idx_w_prompt_part:", idx_w_prompt_part)
                         time.sleep(20)
                     assert len(finished_all_list) == len(idx_w_prompt_part) , "Error in len of finished_all_list and idx_w_prompt_part"
                     all_outputs.append(finished_all_list)
@@ -1233,14 +1234,14 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
         all_outputs_cat = [item for sublist in all_outputs for item in sublist]
         if len(all_outputs_cat) != len(prompts_w_idx_dict):
             time.sleep(20)
-            print("[all_outputs_cat,prompts_w_idx_dict]:",[all_outputs_cat,prompts_w_idx_dict])
+            print("[all_outputs_cat,prompts_w_idx_dict]:", [all_outputs_cat, prompts_w_idx_dict])
             time.sleep(20)
         assert len(all_outputs_cat) == len(prompts_w_idx_dict), "Error in len of all_outputs and prompts_w_idx_dict"
         all_outputs_sorted = sorted(all_outputs_cat, key=lambda x: x['idx'])
 
         samples_list = []
         for i in range(0, len(all_outputs_sorted), args.micro_rollout_batch_size):
-            outputs = all_outputs_sorted[i : i + self.strategy.args.micro_rollout_batch_size]
+            outputs = all_outputs_sorted[i: i + self.strategy.args.micro_rollout_batch_size]
             if not self.packing_samples:
                 pass
             else:
@@ -1252,7 +1253,7 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                 sequences = []
                 packed_seq_lens = []
                 attention_mask = []
-                retrieve_mask=[]
+                retrieve_mask = []
                 num_actions = []
 
                 retrieve_num = []
@@ -1283,7 +1284,7 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                             if retrieve_mask_now[m] == 0:
                                 continue
                             if not is_in_masking and m + len(start_tokens) <= len(response_seq) and response_seq[m:m + len(start_tokens)] == start_tokens:
-                                start_count += 1  # 增加 start_tokens 计数
+                                start_count += 1  # Increment start_tokens count
                                 is_in_masking = True
                                 mask_start_idx = m
                                 for n in range(mask_start_idx, mask_start_idx + len(start_tokens)):
@@ -1292,8 +1293,8 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                             if is_in_masking:
                                 retrieve_mask_now[m] = 0
                                 if m + len(end_tokens) <= len(response_seq) and response_seq[m:m + len(end_tokens)] == end_tokens:
-                                    end_count += 1  # 增加 end_tokens 计数
-                                    is_in_masking = False  # 结束mask
+                                    end_count += 1  # Increment end_tokens count
+                                    is_in_masking = False  # End mask
                                     for u in range(m, m + len(end_tokens)):
                                         retrieve_mask_now[u] = 0
                                     mask_start_idx = -1
