@@ -15,7 +15,7 @@ def preprocess_data(data, input_template=None, input_key="input", apply_chat_tem
             {"role": "system","content": f"""You are a helpful assistant.
 Given a topic, you should generate a timeline about it by first thinking about the reasoning process in the mind and then providing the final answer.
 Directly output your answer in the following format, as a list with k={tl_len} items: [{{"start": <date|format as "2023-02-02", cannot be empty, must include specific year, month, and day>, "summary": "<event description|no quotes allowed>"}}, ...] ## example with k=1 entry: [{{"start": "2023-02-02", "summary": "An event happens."}}]]
-The output format of reasoning process and final timeline answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final timeline answer here </answer>".
+The output format of reasoning process and final timeline answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final timeline answer here </answer>". The thinking process **should not** contain a timeline answer, **only the final answer** should contain the timeline answer.
 During the thinking process, **you should perform searching for background knowledge** with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**.
 Then, the search system will provide you with the retrieval information with the format of "<|begin_of_documents|> ...search results... <|end_of_documents|>"."""},
             {"role": "user", "content":question}
@@ -26,7 +26,7 @@ Then, the search system will provide you with the retrieval information with the
 Given a topic, the assistant should generate a timeline about it by first thinking about the reasoning process in the mind and then providing the final answer.
 The assistant outputs the answer directly in the following format, as a list with k={tl_len} items: [{{"start": <date|format as "2023-02-02", cannot be empty, must include specific year, month, and day>, "summary": "<event description|no quotes allowed>"}}, ...] ## example with k=1 entry: [{{"start": "2023-02-02", "summary": "An event happens."}}]]
 The output format of reasoning process and final timeline answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
-During the thinking process, **the Assistant should perform searching for background knowledge** with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**.
+During the thinking process, **the Assistant should perform searching for background knowledge** with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**. The thinking process **should not** contain a timeline answer, **only the final answer** should contain the timeline answer.
 Then, the search system will provide the Assistant with the retrieval information with the format of "<|begin_of_documents|> ...search results... <|end_of_documents|>".
 
 User:{question}
