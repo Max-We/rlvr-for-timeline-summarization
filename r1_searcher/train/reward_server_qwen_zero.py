@@ -120,7 +120,7 @@ class MathRuleProxy:
     def __init__(self, args):
         self.eval_data_dict = self.get_answer_timelines(args.data_path)
         print(len(self.eval_data_dict))
-        self.evaluator = rouge.TimelineRougeEvaluator(measures=["rouge_1", "rouge_2"])
+        self.evaluator = rouge.TimelineRougeEvaluator(measures=["rouge_1"], rouge_computation="reimpl")
         self.tokenizer = AutoTokenizer.from_pretrained(args.reward_pretrain, trust_remote_code=True, use_fast=True)
         self.log_file = args.log_file
         self.avg_length_dict = []
@@ -268,9 +268,9 @@ class MathRuleProxy:
             count_6 = solutions[i].count("<|end_of_documents|>")
             count_7 = solutions[i].count("<|begin_of_documents|>\n(1)")
 
-            # Todo: check if punishing json formatting in answer is necessary
-            # if len(preds[i]) == 0: # no prediction / error in the parsing
-            #     format_punishment = True
+            # format punishing is output tl is not json
+            if len(preds[i]) == 0: # no prediction / error in the parsing
+                format_punishment = True
 
             if count_1 == count_2 == count_3 == count_4 == count_5 == count_6 == count_7:
                 pass
@@ -302,10 +302,6 @@ class MathRuleProxy:
             if "begin_of_query" not in answer_text and "begin_of_documents" not in answer_text:
                 pass
             else:
-                format_punishment=True
-
-            answer_len=len(answer_text.split())
-            if answer_len > 10:
                 format_punishment=True
 
             modified_solution = re.sub(r'<\|begin_of_documents\|>.*?<\|end_of_documents\|>', '', solutions[i], flags=re.DOTALL)
