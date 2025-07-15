@@ -1116,6 +1116,7 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                     prompt = output.prompt
                     idx = continued_answer[q]["idx"]
                     stop_reason = output.outputs[0].stop_reason
+                    finish_reason = output.outputs[0].finish_reason
                     generated_text = output.outputs[0].text
 
                     if "prompt_ids" not in continued_answer[q]:
@@ -1134,7 +1135,9 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                             "idx": idx,
                             "prompt_ids": input_token_ids,
                             "response_ids": output_token_ids,
-                            "retrieve_num_count": retrieve_num_count
+                            "retrieve_num_count": retrieve_num_count,
+                            "is_truncated": False,
+                            "llm_rank_idx": i,
                         }
 
                         if original_data["response_ids"] == None:
@@ -1168,7 +1171,9 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                                 "idx": idx,
                                 "prompt_ids": input_token_ids,
                                 "response_ids": output_token_ids,
-                                "retrieve_num_count": retrieve_num_count
+                                "retrieve_num_count": retrieve_num_count,
+                                "is_truncated": False,
+                                "llm_rank_idx": i,
                             }
                             if original_data["response_ids"] == None:
                                 print(f"Here 3,Why this response_ids is None???,{original_data}")
@@ -1180,7 +1185,9 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                             "idx": idx,
                             "prompt_ids": input_token_ids,
                             "response_ids": output_token_ids,
-                            "retrieve_num_count": retrieve_num_count
+                            "retrieve_num_count": retrieve_num_count,
+                            "is_truncated": finish_reason == "length",
+                            "llm_rank_idx": i,
                         }
                         finished_texts.append(original_data)
                         if original_data["response_ids"] == None:
@@ -1232,6 +1239,62 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                     continued_answer = copy.deepcopy(continued_texts)
 
         all_outputs_cat = [item for sublist in all_outputs for item in sublist]
+
+        # Motivation for this change (mw):
+        # In tls-summarization the answer is significantly longer than in multi-hop-qa
+        # however, r1 searcher generates chunks of 512 tokens only (see above)
+        # this results in truncation, if the model tries to generate a long timeline (~1k tokens usually)
+        # the block below checks if truncation occured and lets the model generate 2k more tokens in that case only
+        continuations_needed = [item for item in all_outputs_cat if item.get("is_truncated")]
+        if continuations_needed:
+            non_truncated_outputs = [item for item in all_outputs_cat if not item.get("is_truncated")]
+
+            # Group truncated items by the LLM that originally processed them
+            continuations_by_llm = {}
+            for item in continuations_needed:
+                llm_idx = item.get("llm_rank_idx", 0)
+                if llm_idx not in continuations_by_llm:
+                    continuations_by_llm[llm_idx] = []
+                continuations_by_llm[llm_idx].append(item)
+
+            continued_outputs = []
+            # Define new sampling parameters for the continuation generation
+            continuation_sampling_params = SamplingParams(
+                temperature=kwargs.get("temperature", 1.0),
+                top_p=kwargs.get("top_p", 1.0),
+                top_k=kwargs.get("top_k", -1),
+                max_tokens=2048,  # Generate a longer continuation
+                min_tokens=1,
+                skip_special_tokens=kwargs.get("skip_special_tokens", False),
+                include_stop_str_in_output=True,
+            )
+
+            for llm_idx, items in continuations_by_llm.items():
+                llm_to_use = llms[llm_idx]
+                prompts_for_continuation_ids = []
+                for item in items:
+                    # The new prompt tokens are the original prompt + the truncated response
+                    full_sequence_ids = item["prompt_ids"] + item["response_ids"]
+                    # Optionally remove a trailing EOS token before continuing generation
+                    if full_sequence_ids and full_sequence_ids[-1] == self.tokenizer.eos_token_id:
+                        full_sequence_ids = full_sequence_ids[:-1]
+                    prompts_for_continuation_ids.append(full_sequence_ids)
+
+                # Generate continuations for the batch
+                outputs_ray = llm_to_use.generate.remote(prompt_token_ids=prompts_for_continuation_ids,
+                                                         sampling_params=continuation_sampling_params)
+                continuation_results = ray.get(outputs_ray)
+
+                # Append new tokens to the original items
+                for i, result in enumerate(continuation_results):
+                    original_item = items[i]
+                    newly_generated_ids = result.outputs[0].token_ids
+                    original_item["response_ids"].extend(newly_generated_ids)
+                    continued_outputs.append(original_item)
+
+            # Recombine the lists of non-truncated and newly-continued outputs
+            all_outputs_cat = non_truncated_outputs + continued_outputs
+
         if len(all_outputs_cat) != len(prompts_w_idx_dict):
             time.sleep(20)
             print("[all_outputs_cat,prompts_w_idx_dict]:", [all_outputs_cat, prompts_w_idx_dict])
