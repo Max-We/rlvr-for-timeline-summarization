@@ -61,8 +61,8 @@ ray job submit --address="http://127.0.0.1:8267" \
    --colocate_actor_ref \
    --pretrain ${TOKENIZER_PATH} \
    --remote_rm_url http://localhost:${PORT}/get_reward \
-   --save_path /opt/aps/workdir/sht-RAG_RL/results/ckpts/$SAVE_MODEL_NAME \
-   --ckpt_path /opt/aps/workdir/sht-RAG_RL/results/ckpts/$SAVE_MODEL_NAME \
+   --save_path /output/results/ckpts/$SAVE_MODEL_NAME \
+   --ckpt_path /output/results/ckpts/$SAVE_MODEL_NAME \
    --micro_train_batch_size 1 \
    --train_batch_size ${TBS} \
    --micro_rollout_batch_size 1 \
@@ -85,7 +85,7 @@ ray job submit --address="http://127.0.0.1:8267" \
    --input_key question \
    --flash_attn \
    --gradient_checkpointing \
-   --save_steps 20 \
+   --save_steps 5 \
    --vllm_sync_backend nccl \
    --max_ckpt_num 3 \
    --temperature $TEMP \
