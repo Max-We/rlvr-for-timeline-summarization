@@ -5,7 +5,7 @@ from pathlib import Path
 
 import modal
 
-GPU = "A100-80GB" # T4 L4 A10G L40S A100-40GB A100-80GB
+GPU = "H200" # T4 L4 A10G L40S A100-40GB A100-80GB H200
 N_GPU = 4
 assert N_GPU >= 2, "You need at least 2 GPUs for this training script to run."
 
@@ -14,8 +14,7 @@ vol_in = modal.Volume.from_name("r1-volume-in")
 vol_out = modal.Volume.from_name("r1-volume-out")
 
 @app.function(
-    # image=modal.Image.from_registry("mw2000/r1-tls:8"),
-    image= modal.Image.from_registry("mw2000/r1-tls:latest", force_build=True), # force build as long as project files change else modal will use cached image
+    image= modal.Image.from_registry("mw2000/r1-tls:latest", force_build=False), # force build as long as project files change else modal will use cached image
     gpu=f"{GPU}:{N_GPU}",
     volumes={"/input": vol_in.read_only(), "/output": vol_out},
     timeout=60*60*24,  # 24 hours
@@ -139,8 +138,8 @@ def run():
     training_data_file = Path(f"/input/training_set/{domain}_dataset.jsonl").resolve()
 
     # Training parameters (default)
-    scale_factor = 2 # 1/2 n_gpus, 1/2 v_ram, TODO: sequence length factor (?)
     # |- Batch Sizes
+    scale_factor = 2 # 1/2 GPUs used compared to the paper
     tbs = 256 // scale_factor # (256)
     rbs = 64 // scale_factor # (64)
     n_samples = 16 # (16)
@@ -148,7 +147,7 @@ def run():
     n_gpu_act = N_GPU // 2 # (4)
     n_gpu_ref = N_GPU // 2 # (4)
     tensor_parallel_size = 2 # (2)
-    zero_stage = 2 # (2)
+    zero_stage = 3 # (2)
     assert n_gpu_act % tensor_parallel_size == 0
 
     print(f"Configuration summary: tbs={tbs}, rbs={rbs}, n_samples={n_samples}, n_gpu_act={n_gpu_act}, n_gpu_ref={n_gpu_ref}, tensor_parallel_size={tensor_parallel_size}, zero_stage={zero_stage}")
