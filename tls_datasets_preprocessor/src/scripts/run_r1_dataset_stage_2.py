@@ -20,7 +20,7 @@ if __name__ == "__main__":
 
     tls_dataset_name = os.path.basename(os.path.normpath(dataset_dir))
     print(f"Processing dataset: {tls_dataset_name}")
-    output_path = os.path.join(output_dir, f"{tls_dataset_name}_dataset.jsonl")
+    output_path = os.path.join(output_dir, f"{tls_dataset_name}_stage_2_dataset.jsonl")
     print(f"Writing output to {output_path}")
     with open(output_path, 'w', encoding='utf-8') as f:
         domain_names = [name for name in os.listdir(dataset_dir) if os.path.isdir(os.path.join(dataset_dir, name))]

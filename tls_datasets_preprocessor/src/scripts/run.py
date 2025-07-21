@@ -8,7 +8,7 @@ from tls_datasets_preprocessor.src.core.embedding import embed_corpora
 from tls_datasets_preprocessor.src.core.index import process_indices
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--dataset', type=str, choices=['entities', 'crisis', 't17'], default='t17', help='Dataset used')
+parser.add_argument('--dataset', type=str, choices=['entities', 'crisis', 't17', 'wiki'], default='t17', help='Dataset used')
 parser.add_argument('--model-name', default='BAAI/bge-large-en-v1.5', help='Embedding model name')
 parser.add_argument('--tokens-per-chunk', type=int, default=100, help='Chunk size in tokens')
 

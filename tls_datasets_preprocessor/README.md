@@ -26,6 +26,10 @@ Notably, this will result in a corpus, metadata and index object.
 - corpus: Array of all chunks. Accessed by the `index`.
 - metadata: Array of metadata objects for all chunks. Accessed by the `index`.
 
+#### Wikipedia (optional)
+
+To create a Wikipedia index, you can use the `run_wiki_fetch.py` script before procceeding as described above.
+
 ### Tips for development
 
 If your `LOCAL_DATASET` = `tls_datasets_preprocessor/input` and `LOCAL_OUTPUT` =
