@@ -47,7 +47,7 @@ if __name__ == "__main__":
         os.makedirs(output_dir, exist_ok=True)
 
     # --- File Generation ---
-    dataset_name = "tls_stage_1"
+    dataset_name = "wiki_stage_1"
     output_path = os.path.join(output_dir, f"{dataset_name}_dataset.jsonl")
 
     print(f"Processing dataset: {dataset_name}")

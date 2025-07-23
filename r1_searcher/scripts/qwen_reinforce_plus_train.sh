@@ -17,6 +17,7 @@ RBS=${8:-64}
 N_SAMPLES=${9:-16}
 ZERO_STAGE=${10:-2}
 TENSOR_PARALLEL_SIZE=${11:-2}
+EPISODE=${12:-10000}
 
 # NODE_RANK=$1
 
@@ -35,7 +36,6 @@ export RAY_DEDUP_LOGS=0
 #
 # Path of backbone model(DeepSeek-R1-Distill-Qwen-1.5B)
 export CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
-EPISODE=10000
 WARMUP=0.0
 KL=0.0
 LR=2e-6

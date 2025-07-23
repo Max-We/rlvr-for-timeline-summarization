@@ -14,7 +14,7 @@ vol_in = modal.Volume.from_name("r1-volume-in")
 vol_out = modal.Volume.from_name("r1-volume-out")
 
 @app.function(
-    image= modal.Image.from_registry("mw2000/r1-tls:latest", force_build=False), # force build as long as project files change else modal will use cached image
+    image= modal.Image.from_registry("mw2000/r1-tls:latest", force_build=True), # force build as long as project files change else modal will use cached image
     gpu=f"{GPU}:{N_GPU}",
     volumes={"/input": vol_in.read_only(), "/output": vol_out},
     timeout=60*60*24,  # 24 hours
@@ -125,17 +125,18 @@ def run():
     print("Running modal script")
 
     # --- Configuration ---
-    domain = "entities"
+    stage = 1 # 1/2
+    dataset = "entities" if stage == 2 else "wiki"
     rag_server_port = 5003
     reward_server_port = 1278
-    model_path_or_name = "/input/model/Qwen-2.5-7B-base-RAG-RL"
+    model_path_or_name = "/input/model/Qwen2.5-7B" # Qwen2.5-7B (watch out for the "-"), Qwen-2.5-7B-base-RAG-RL
     model_out_name = model_path_or_name.split("/")[-1] + "-trained"
 
     # Define log file paths
     rag_server_log_file = logs_dir / "rag_server.log"
     reward_server_log_file = logs_dir / "reward_server.log"
     training_log_file = logs_dir / "training_script.log"
-    training_data_file = Path(f"/input/training_set/{domain}_dataset.jsonl").resolve()
+    training_data_file = Path(f"/input/training_set/{dataset}_stage_{stage}_dataset.jsonl").resolve()
 
     # Training parameters (default)
     # |- Batch Sizes
@@ -148,6 +149,7 @@ def run():
     n_gpu_ref = N_GPU // 2 # (4)
     tensor_parallel_size = 2 # (2)
     zero_stage = 3 # (2)
+    episodes = 5 # (10000)
     assert n_gpu_act % tensor_parallel_size == 0
 
     print(f"Configuration summary: tbs={tbs}, rbs={rbs}, n_samples={n_samples}, n_gpu_act={n_gpu_act}, n_gpu_ref={n_gpu_ref}, tensor_parallel_size={tensor_parallel_size}, zero_stage={zero_stage}")
@@ -158,13 +160,13 @@ def run():
 
         # --- Step 2: Mount TLS Corpus ---
         print("\n--- [Step 2/4] Starting RAG Server (in background) ---")
-        rag_command = f"python train/tls_corpus_load.py {domain} {rag_server_port}"
+        rag_command = f"python train/tls_corpus_load.py {dataset} {rag_server_port}"
         execute_command(rag_command, is_background=True, log_file=rag_server_log_file)
 
         # --- Step 3: Start Reward Server ---
         print("\n--- [Step 3/4] Starting Reward Server (in background) ---")
         reward_server_command = (
-            f"python train/reward_server_qwen_zero.py "
+            f"python train/reward_server_qwen_zero_stage_{stage}.py "
             f"--data_path {training_data_file} "
             f"--reward_pretrain {model_path_or_name} "
             f"--log_file /output/logs/qwen_reward_server.jsonl "  # Specific log for this server
@@ -187,7 +189,8 @@ def run():
             f"{rbs} "
             f"{n_samples} "
             f"{zero_stage} "
-            f"{tensor_parallel_size}"
+            f"{tensor_parallel_size} "
+            f"{episodes}"
         )
         # This will now stream output to the console AND save it to the log file
         execute_command(training_command, log_file=training_log_file)
@@ -209,4 +212,5 @@ def run():
                 except subprocess.TimeoutExpired:
                     print(f"   -> Process {process.pid} did not terminate gracefully, killing.")
                     process.kill()
+        vol_out.commit()
         print("--- Cleanup Complete ---")
