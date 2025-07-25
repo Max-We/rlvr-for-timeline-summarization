@@ -6,7 +6,6 @@ from vllm import LLM, SamplingParams
 from datasets import Dataset
 from transformers import AutoTokenizer
 import torch.multiprocessing as mp
-from openai import OpenAI
 import sys
 import os
 import re
@@ -29,7 +28,6 @@ import time
 
 import re
 from time import sleep
-from openai import OpenAI
 import requests
 import json
 import multiprocessing
@@ -51,55 +49,25 @@ def parse_args():
     parser.add_argument("--port", type=str, default="None")
     parser.add_argument("--temp", type=float, default=0.0)
     parser.add_argument("--prompt_type", type=str, default="None")
+    parser.add_argument("--topk", type=int, default=3)
+    parser.add_argument("--num_max_retrieve", type=int, default=9)
     return parser.parse_args()
 
 def process_text(examples,tokenizer,type=None):
+    question = examples["question"]
+    tl_len = examples["tl_len"]
 
-    base_prompt_v0 = """The User asks a question, and the Assistant solves it.
-The Assistant first thinks about the reasoning process in the mind and then provides the User with the final answer.
-The output format of reasoning process and final answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
-During the thinking process, the Assistant can perform searching for uncertain knowledge if necessary with the format of "<|begin_of_query|> search query (only keywords) here <|end_of_query|>". **A query must involve only a single triple**.
-Then, the system will provide the Assistant with helpful information with the format of "<|begin_of_documents|> ...search results... <|end_of_documents|>".\n\nUser:{question}\nAssistant: <think>"""
-
-    base_prompt_v1 = """The User asks a question, and the Assistant solves it.
-The Assistant first thinks about the reasoning process in the mind and then provides the User with the final answer.
-The output format of reasoning process and final answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
-During the reasoning process, the Assistant will break down the original question into sub-questions and address them step by step.
-For each sub-question, **the Assistant can perform searching** for uncertain knowledge using the format: "<|begin_of_query|> keyword1\tkeyword2\t... <|end_of_query|>".
-**The query must consist of straightforward and essential keywords separated by "\t"**. Furthermore, **the query must involve only a single triple to address a sub-question**.
-Then, the search system will provide the Assistant with relevant information with the format of "<|begin_of_documents|> ...search results... <|end_of_documents|>".
-
-User:{question}
-Assistant: <think>"""
-    base_prompt_v2="""The User asks a question, and the Assistant solves it.
-The Assistant first thinks about the reasoning process in the mind and then provides the User with the final answer.
-The output format of reasoning process and final answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
-During the thinking process, **the Assistant can perform searching** for uncertain knowledge if necessary with the format of "<|begin_of_query|> search query (only list keywords separated by "\t" instead of the complete sentence , such as **"keyword_1 \t keyword_2 \t..."**)<|end_of_query|>". **A query must involve only a single triple**.
+    prompt = f"""The User provides a topic, and the assistant generates a timeline for it.
+Given a topic, the assistant should generate a timeline about it by first thinking about the reasoning process in the mind and then providing the final answer.
+The assistant outputs the answer directly in the following format, as a list with k={tl_len} items: [{{"start": <date|format as "2023-02-02", cannot be empty, must include specific year, month, and day>, "summary": "<event description|no quotes allowed>"}}, ...] ## example with k=1 entry: [{{"start": "2023-02-02", "summary": "An event happens."}}]]
+The output format of reasoning process and final timeline answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
+During the thinking process, at least n=3 times, **the Assistant should perform searching for background knowledge** with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**. The thinking process **should not** contain a timeline answer, **only the final answer** should contain the timeline answer.
 Then, the search system will provide the Assistant with the retrieval information with the format of "<|begin_of_documents|> ...search results... <|end_of_documents|>".
 
 User:{question}
 Assistant: <think>"""
 
-    base_prompt_v3 = """The User asks a **Judgment question**, and the Assistant solves it. The Assistant first thinks about the reasoning process in the mind and then provides the User with the final answer. The output format of reasoning process and final answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here (yes or no) </answer>". During the thinking process, the Assistant can perform searching for uncertain knowledge if necessary with the format of "<|begin_of_query|> search query (only keywords) here <|end_of_query|>". Then, the system will provide the Assistant with helpful information with the format of "<|begin_of_documents|> ...search results... <|end_of_documents|>". The final answer **must be yes or no**.\n\nUser:{question}\nAssistant: <think>"""
-
-    if type == "v0":
-        question = examples["question"]
-        prompt = base_prompt_v0.format(question=question)
-        examples["chat_prompt"] = prompt
-    elif type=="v1":
-        question = examples["question"]
-        prompt = base_prompt_v1.format(question=question)
-        examples["chat_prompt"] = prompt
-    elif type=="v2":
-        question = examples["question"]
-        prompt = base_prompt_v2.format(question=question)
-        examples["chat_prompt"] = prompt
-    elif type=="v3":
-        question = examples["question"]
-        prompt = base_prompt_v3.format(question=question)
-        examples["chat_prompt"] = prompt
-    else:
-        kill
+    examples["chat_prompt"] = prompt
     return examples
 
 # def process_text(examples,tokenizer,type=None):
@@ -159,7 +127,7 @@ def main():
                 data.append(data_ori[i])
 
         data_keys = data[0].keys()
-        data_keys = ["question" , "answer"]
+        data_keys = ["question" , "answer", "domain", "tl_len"]
         ds = Dataset.from_dict({key: [d[key] for d in data] for key in data_keys})
         print(len(ds))
         ds = ds.map(
@@ -190,20 +158,24 @@ def main():
 
             gen_finished_texts = []
             query_list=[]
+            domain_list=[]
 
             for i, output in enumerate(outputs):
 
                 prompt = output.prompt
                 answer = continued_answer[i]["answer"]
                 quesiton = continued_answer[i]["question"]
+                domain = continued_answer[i]["domain"]
                 gen_text_store = continued_answer[i]["gen_text_store"]
                 stop_reason = output.outputs[0].stop_reason
                 generated_text = output.outputs[0].text
+                finish_reason = output.outputs[0].finish_reason
 
-                if k == 9: #检索次数太多了，直接停掉，就是未完成
+                if k == args.num_max_retrieve: #检索次数太多了，直接停掉，就是未完成
                     original_data = {
                             "question":quesiton,
                             "answer": answer,
+                            "domain": domain,
                             "generated_text":generated_text,
                             "stop_reason_final": "many_retrieve",
                             "pred_ans": "I don't know."
@@ -216,6 +188,7 @@ def main():
                     original_data = {
                     "question":quesiton,
                     "answer": answer,
+                    "domain": domain,
                     "pred_ans": generated_text.split("<answer>")[-1].split("</answer>")[0],
                     "stop_reason_final": "finished",
                     "gen_text_store": gen_text_store + generated_text + "</answer>",
@@ -227,14 +200,16 @@ def main():
                     query = generated_text.split("<|begin_of_query|>")[-1].split("<|end_of_query|>")[0]
                     query = query.replace('"',"").replace("'","").replace("\t"," ").replace("...","")
                     if query:
-                        topk = 5
+                        topk = args.topk
                         gen_finished_texts.append(None)
                         query_list.append(query)
+                        domain_list.append(domain)
 
                         original_data = {
                             "chat_prompt":prompt + generated_text.strip(), #+ "<|end_of_query|> "+ "\n\nThe retrieved content are:\n<tool_call>\n"  +  doc_content + "\n</tool_call>\n\n",
                             "answer": answer,
                             "question":quesiton,
+                            "domain": domain,
                             "stop_reason": stop_reason,
                             "gen_text_store": gen_text_store + generated_text.strip() #+ "<|end_of_query|> "+ "\n\nThe retrieved content are:\n<tool_call>\n"  +  doc_content + "\n</tool_call>\n\n",
                             }
@@ -243,6 +218,7 @@ def main():
                         original_data = {
                             "question":quesiton,
                             "answer": answer,
+                            "domain": domain,
                             "gen_text_store": gen_text_store + generated_text.strip(),
                             "generated_text":generated_text,
                             "stop_reason_final": "query_inst_error",
@@ -254,8 +230,12 @@ def main():
                     original_data = {
                     "question":quesiton,
                     "answer": answer,
+                    "domain": domain,
                     "stop_reason_final": "shot_down",
-                    "pred_ans": "I don't know."
+                    "pred_ans": "I don't know.",
+                    "is_truncated": finish_reason == "length",
+                    "chat_prompt": prompt + generated_text,
+                    "gen_text_store": gen_text_store + generated_text,
                 }
                     finished_texts.append(original_data)
 
@@ -263,9 +243,11 @@ def main():
             print("=="*80)
 
             assert len(query_list) == len(continued_texts), "Error in len of query_list and continued_texts"
+            # url_wiki = "http://0.0.0.0:5003/queries"
+
             url_wiki = "http://0.0.0.0:"+port+"/queries"
             if len(query_list)!=0:
-                response = requests.post(url_wiki, json={"queries": query_list, "k": topk})
+                response = requests.post(url_wiki, json={"queries": query_list, "k": topk, "domains": domain_list})
                 if response.status_code == 200:
                     result = response.json()
                     answers = result["answers"]
@@ -286,11 +268,13 @@ def main():
                         continued_texts[i] = continued_text_now
 
                 else:
+                    print("Error in response: the status code is not 200!", response.content)
                     for i in range(len(continued_texts)):
                         current_data = continued_texts[i]  # 临时保存引用
                         original_data = {
                             "question": current_data["question"],
                             "answer": current_data["answer"],
+                            "domain": current_data["domain"],
                             "stop_reason_final": "retrieve_error",
                         }
                         continued_texts[i] = copy.deepcopy(original_data)
@@ -298,9 +282,67 @@ def main():
 
             finished_all_list.extend(finished_texts)
 
+            # Handle truncated generations
+            continuations_needed = [item for item in finished_all_list if item.get("is_truncated", False)]
+            if continuations_needed:
+                # Remove truncated items from finished list as we'll add them back after continuation
+                finished_all_list = [item for item in finished_all_list if not item.get("is_truncated", False)]
+
+                # Prepare continuation prompts
+                continuation_prompts = []
+                for item in continuations_needed:
+                    # Use gen_text_store as the continuation prompt
+                    continuation_prompts.append(item["gen_text_store"])
+
+                # Create longer continuation sampling params
+                continuation_sampling_params = SamplingParams(
+                    temperature=temp,
+                    top_p=0.95,
+                    max_tokens=2048,  # Generate a longer continuation
+                    stop=stop_tokens
+                )
+
+                # Generate continuations
+                continuation_outputs = llm.generate(continuation_prompts, continuation_sampling_params)
+
+                for i, output in enumerate(continuation_outputs):
+                    original_item = continuations_needed[i]
+                    newly_generated_text = output.outputs[0].text
+                    finish_reason = output.outputs[0].finish_reason
+                    stop_reason = output.outputs[0].stop_reason
+
+                    # Combine original text with continuation
+                    combined_text = original_item["gen_text_store"] + newly_generated_text
+                    original_item["gen_text_store"] = combined_text
+
+                    # Check if we have a complete answer now
+                    if "<answer>" in combined_text:
+                        if "</answer>" in combined_text or stop_reason == "</answer>":
+                            # Complete answer with proper closing tag
+                            answer_text = combined_text.split("<answer>")[-1]
+                            if "</answer>" in answer_text:
+                                answer_text = answer_text.split("</answer>")[0]
+                            original_item["pred_ans"] = answer_text
+                            original_item["stop_reason_final"] = "finished"
+                        else:
+                            # Still missing the closing tag
+                            original_item["pred_ans"] = combined_text.split("<answer>")[-1]
+                            original_item["stop_reason_final"] = "missing_end_tag"
+                    else:
+                        # No answer tag found even after continuation
+                        original_item["pred_ans"] = "I don't know."
+                        original_item["stop_reason_final"] = "no_answer_tag_after_continuation"
+
+                    # Clear the truncation flag
+                    original_item.pop("is_truncated", None)
+
+                    # Add back to finished list
+                    finished_all_list.append(original_item)
+
+            output_file = "/output/result.jsonl"
             if len(continued_texts)==0:
                 if len(finished_texts)>0:
-                    with open(args.src_file.replace(".jsonl","-"+model_path.split("/")[-2]+model_path.split("/")[-1]+f"_base_temp{args.temp}_type{type}.jsonl"), "a") as f:
+                    with open(output_file, "a") as f:
                         for text in finished_texts:
                             f.write(json.dumps(text) + "\n")
 
@@ -318,7 +360,7 @@ def main():
             print("=="*80)
             # print(finished_texts)
             if len(finished_texts)>0:
-                with open(args.src_file.replace(".jsonl","-"+model_path.split("/")[-2]+model_path.split("/")[-1]+f"_base_temp{args.temp}_type{type}.jsonl"), "a") as f:
+                with open(output_file, "a") as f:
                     for text in finished_texts:
                         f.write(json.dumps(text) + "\n")
 
