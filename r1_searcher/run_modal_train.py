@@ -11,7 +11,7 @@ assert N_GPU >= 2, "You need at least 2 GPUs for this training script to run."
 
 app = modal.App()
 vol_in = modal.Volume.from_name("r1-volume-in")
-vol_out = modal.Volume.from_name("r1-volume-out")
+vol_out = modal.Volume.from_name("r1-volume-out-s1", create_if_missing=True)
 
 @app.function(
     image= modal.Image.from_registry("mw2000/r1-tls:latest", force_build=True), # force build as long as project files change else modal will use cached image
@@ -30,13 +30,13 @@ def run():
     # Ensure the output directory exists, creating it if necessary
     output_dir.mkdir(exist_ok=True)
 
-    # Clear the *contents* of the output directory for a clean run
-    print(f"Clearing contents of output directory: {output_dir}")
-    for item in output_dir.iterdir():
-        if item.is_file() or item.is_symlink():
-            item.unlink()
-        elif item.is_dir():
-            shutil.rmtree(item)
+    # # Clear the *contents* of the output directory for a clean run
+    # print(f"Clearing contents of output directory: {output_dir}")
+    # for item in output_dir.iterdir():
+    #     if item.is_file() or item.is_symlink():
+    #         item.unlink()
+    #     elif item.is_dir():
+    #         shutil.rmtree(item)
 
     # Create the necessary subdirectories
     logs_dir = output_dir / "logs"
@@ -149,7 +149,7 @@ def run():
     n_gpu_ref = N_GPU // 2 # (4)
     tensor_parallel_size = 2 # (2)
     zero_stage = 3 # (2)
-    episodes = 5 # (10000)
+    episodes = 3 # (10000)
     assert n_gpu_act % tensor_parallel_size == 0
 
     print(f"Configuration summary: tbs={tbs}, rbs={rbs}, n_samples={n_samples}, n_gpu_act={n_gpu_act}, n_gpu_ref={n_gpu_ref}, tensor_parallel_size={tensor_parallel_size}, zero_stage={zero_stage}")
