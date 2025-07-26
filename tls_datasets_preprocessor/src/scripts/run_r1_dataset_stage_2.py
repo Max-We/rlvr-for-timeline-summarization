@@ -27,30 +27,32 @@ if __name__ == "__main__":
         assert len(domain_names) > 0, f"No domains found in {dataset_dir}. Please check the directory structure."
 
         idx = 0
-        for domain_name in domain_names:
-            print(f"Processing domain: {domain_name}...")
-            domain_dir = os.path.join(dataset_dir, domain_name)
-            timeline_path = os.path.join(domain_dir, "timelines.jsonl")
-            keywords_path = os.path.join(domain_dir, "keywords.json")
+        num_repeats = 5
+        for _ in range(num_repeats):
+            for domain_name in domain_names:
+                print(f"Processing domain: {domain_name}...")
+                domain_dir = os.path.join(dataset_dir, domain_name)
+                timeline_path = os.path.join(domain_dir, "timelines.jsonl")
+                keywords_path = os.path.join(domain_dir, "keywords.json")
 
-            # load keywords
-            with open(keywords_path, 'r', encoding='utf-8') as keywords_file:
-                keywords = json.load(keywords_file)
-                keywords = max(keywords, key=len)  # get the longest keyword string, all others are just abbreviations
+                # load keywords
+                with open(keywords_path, 'r', encoding='utf-8') as keywords_file:
+                    keywords = json.load(keywords_file)
+                    keywords = max(keywords, key=len)  # get the longest keyword string, all others are just abbreviations
 
-            # load timelines
-            with open(timeline_path, 'r', encoding='utf-8') as timeline_file:
-                for timeline in timeline_file:
-                    timeline = eval(timeline.strip())
-                    record = {
-                        "idx": idx,
-                        "question": keywords,
-                        "answer": str(timeline),
-                        "gen_text_store": "",  # required by r1-searcher codebase
-                        "domain": domain_name,
-                        "tl_len": len(timeline),
-                    }
-                    f.write(json.dumps(record) + "\n")
-                    idx += 1
+                # load timelines
+                with open(timeline_path, 'r', encoding='utf-8') as timeline_file:
+                    for timeline in timeline_file:
+                        timeline = eval(timeline.strip())
+                        record = {
+                            "idx": idx,
+                            "question": keywords,
+                            "answer": str(timeline),
+                            "gen_text_store": "",  # required by r1-searcher codebase
+                            "domain": domain_name,
+                            "tl_len": len(timeline),
+                        }
+                        f.write(json.dumps(record) + "\n")
+                        idx += 1
 
     print(f"Finished processing {len(domain_names)} domains. Total records: {idx}.")
