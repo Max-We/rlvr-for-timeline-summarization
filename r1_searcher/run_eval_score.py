@@ -73,7 +73,7 @@ def post_process_json(json_output):
 
 if __name__ == "__main__":
     ground_truth_jsonl = "/home/mw/Downloads/eval_dir/entities.jsonl"
-    model_output_jsonl = "/home/mw/Downloads/eval_dir/model_00_k3_16.jsonl"
+    model_output_jsonl = "/home/mw/Downloads/eval_dir/a.jsonl"
 
     ground_truth_timelines = get_answer_timelines(ground_truth_jsonl)
     evaluator = rouge.TimelineRougeEvaluator(measures=["rouge_1"], rouge_computation="reimpl")
@@ -81,11 +81,12 @@ if __name__ == "__main__":
     scores = defaultdict(float)
     counters = defaultdict(int)
     counters_invalid = defaultdict(int)
+    counter_invalid_reasons = defaultdict(int)
     counter = 0
     with open(model_output_jsonl, "r", encoding='utf-8') as f:
+        print("Processing entry...")
         for entry in f:
             counter += 1
-            print("Processing entry...")
             item = json.loads(entry.strip('\n'))
             answer = item["pred_ans"]
             domain = item["question"]
@@ -95,6 +96,7 @@ if __name__ == "__main__":
             tl = TilseTimeline(tl_dict)
 
             if not tl or item["stop_reason_final"] != "finished":
+                counter_invalid_reasons[item["stop_reason_final"]] += 1
                 counters_invalid[domain] += 1
                 continue
 
@@ -113,6 +115,8 @@ if __name__ == "__main__":
     pprint(counters)
     print("Counters (invalid timelines):")
     pprint(counters_invalid)
+    print("Counters (invalid reasons):")
+    pprint(counter_invalid_reasons)
 
     # total num invalid / valid
     total_invalid = sum(counters_invalid.values())

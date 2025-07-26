@@ -183,9 +183,10 @@ class MathRuleProxy:
 
             if count_1 == count_2 == count_3 == count_4 == count_5 == count_6 == count_7 >= 1:
                 # retrieve reward
-                scores[i] = scores[i] + min(0.33, (0.33/5)*count_1)
+                n = 5.0 # minimum number of queries to perform (also specified in the prompt)
+                scores[i] = scores[i] + min(0.33, (0.33/n)*count_1)
             else:
-                scores[i] = 0.0 # do not give any reward, not even for the tls length, as it didn't do search
+                scores[i] = 0.0 # this also undoes the (proximity) answer reward. only reward if answer was created using search.
 
             if len(preds[i]) == 0: # error when parsing json timeline answer
                 format_punishment = True

@@ -1198,7 +1198,7 @@ class RemoteExperienceMaker(NaiveExperienceMaker):
                 assert len(query_list) == len(continued_texts), "Error in len of query_list and continued_texts"
                 # print("query-list:",query_list)
                 if len(query_list) != 0:
-                    topk = 1
+                    topk = 3
                     # query_list is actually a list of queries. Others don't seem to accept a list, so it needs to be changed to a loop
                     response = requests.post(url_wiki, json={"queries": query_list, "k": topk, "domains": domain_list})
                     if response.status_code == 200:

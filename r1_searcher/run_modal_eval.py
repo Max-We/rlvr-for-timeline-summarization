@@ -8,7 +8,7 @@ import modal
 GPU = "A100-80GB"  # T4 L4 A10G L40S A100-40GB A100-80GB H200
 N_GPU = 1
 
-base_vol_name = "r1-volume-out"
+base_vol_name = "r1-volume-out-s1"
 
 app = modal.App()
 

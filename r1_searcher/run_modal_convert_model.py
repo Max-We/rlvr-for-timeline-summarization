@@ -5,7 +5,7 @@ from pathlib import Path
 
 import modal
 
-trained_volume_name = "r1-volume-out"
+trained_volume_name = "r1-volume-out-s1"
 
 app = modal.App()
 vol_in_base = modal.Volume.from_name("r1-volume-in")
@@ -108,7 +108,7 @@ def run():
 
     output_dir = "/output"
     output_model_dir = output_dir + "/" + trained_model_name
-    output_model_bin = output_model_dir + "/model.bin"
+    output_model_bin = output_model_dir + "/pytorch_model.bin"
 
     try:
         print(f"Creating output directory: {output_model_dir}")
