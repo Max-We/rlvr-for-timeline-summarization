@@ -93,4 +93,5 @@ ray job submit --address="http://127.0.0.1:8267" \
    --packing_samples \
    --use_wandb ${WANDB_API_KEY} \
    --wandb_run_name $SAVE_MODEL_NAME \
+   --save_hf_ckpt \
    # --apply_chat_template \

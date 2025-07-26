@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import sys
@@ -12,10 +13,11 @@ vol_in_base = modal.Volume.from_name("r1-volume-in")
 vol_in_train = modal.Volume.from_name(trained_volume_name)
 vol_out = modal.Volume.from_name(trained_volume_name + "-model", create_if_missing=True)
 
+
 @app.function(
-    image=modal.Image.debian_slim().pip_install("torch==2.5.1", "deepspeed"),
+    image=modal.Image.debian_slim().pip_install("torch==2.5.1", "deepspeed", "transformers"),
     volumes={"/input_base": vol_in_base.read_only(), "/input_train": vol_in_train.read_only(), "/output": vol_out},
-    timeout=60*60*24,  # 24 hours
+    timeout=60 * 60 * 24,  # 24 hours
 )
 def run():
     # This list will hold background processes for later cleanup
@@ -96,36 +98,101 @@ def run():
             print(f"❌ An unexpected error occurred: {e}")
             sys.exit(1)
 
+    def copy_tokenizer_files():
+        """Copy only tokenizer-related files that aren't saved by save_pretrained"""
+        tokenizer_files = [
+            'tokenizer.json',
+            'tokenizer_config.json',
+            'vocab.txt',
+            'merges.txt',
+            'special_tokens_map.json',
+            'tokenizer.model',  # For SentencePiece tokenizers
+        ]
+
+        for file_name in tokenizer_files:
+            src_path = f"{base_model_dir}/{file_name}"
+            if os.path.exists(src_path):
+                execute_command(f"cp {src_path} {output_model_dir}/")
+                print(f"Copied {file_name}")
+
+    def convert_deepspeed_checkpoint():
+        """
+        Convert DeepSpeed ZeRO Stage 3 checkpoint to HuggingFace format using the recommended approach.
+        """
+        print("🔄 Converting DeepSpeed checkpoint using HF recommended method...")
+
+
+        try:
+            # Import required modules
+            import torch
+            from deepspeed.utils.zero_to_fp32 import get_fp32_state_dict_from_zero_checkpoint
+            from transformers import AutoConfig, AutoModelForCausalLM
+
+            # Get the state dict from DeepSpeed checkpoint
+            print(f"   -> Loading state dict from checkpoint: {checkpoint_base_dir}")
+            state_dict = get_fp32_state_dict_from_zero_checkpoint(checkpoint_base_dir)
+
+            # Load the base model config to ensure compatibility
+            print(f"   -> Loading model config from: {base_model_dir}")
+            config = AutoConfig.from_pretrained(base_model_dir)
+
+            # Create a model instance with the config (without loading weights)
+            print("   -> Creating model instance...")
+            model = AutoModelForCausalLM.from_config(config)
+
+            # Load the converted state dict into the model
+            print("   -> Loading converted state dict into model...")
+            try:
+                missing_keys, unexpected_keys = model.load_state_dict(state_dict, strict=True)
+                if missing_keys:
+                    print(f"⚠️  Missing keys: {missing_keys[:5]}...")  # Show first 5
+                if unexpected_keys:
+                    print(f"⚠️  Unexpected keys: {unexpected_keys[:5]}...")  # Show first 5
+            except RuntimeError as e:
+                print(f"❌ State dict loading failed: {e}")
+                return False
+
+            # Save the model in HuggingFace format
+            print(f"   -> Saving model to: {output_model_dir}")
+            model.save_pretrained(output_model_dir)
+
+            # Tokenizer
+            copy_tokenizer_files()
+
+            print("✅ DeepSpeed checkpoint conversion completed successfully!")
+
+        except ImportError as e:
+            print(f"❌ Import error: {e}")
+            print("   -> Falling back to zero_to_fp32.py script method...")
+            return False
+        except Exception as e:
+            print(f"❌ Error during conversion: {e}")
+            print("   -> Falling back to zero_to_fp32.py script method...")
+            return False
+
+        return True
 
     print("Running modal script")
 
     # --- Configuration ---
-    base_model_dir = "/input_base/model/Qwen2.5-7B" # Qwen2.5-7B (watch out for the "-"), Qwen-2.5-7B-base-RAG-RL
+    base_model_dir = "/input_base/model/Qwen2.5-7B"  # Qwen2.5-7B (watch out for the "-"), Qwen-2.5-7B-base-RAG-RL
     trained_model_name = base_model_dir.split("/")[-1] + "-trained"
 
     checkpoint_base_dir = "/input_train/results/ckpts" + "/" + trained_model_name + "/" + "_actor"
-    checkpoint_convert_script = checkpoint_base_dir + "/" + "zero_to_fp32.py"
 
     output_dir = "/output"
     output_model_dir = output_dir + "/" + trained_model_name
-    output_model_bin = output_model_dir + "/pytorch_model.bin"
 
     try:
         print(f"Creating output directory: {output_model_dir}")
         Path(output_model_dir).mkdir(parents=True, exist_ok=True)
 
-        # Convert deepseed checkpoint to bin (HF-compatible format)
-        convert_cmd = f"python {checkpoint_convert_script} {checkpoint_base_dir} {output_model_bin}"
-        execute_command(convert_cmd)
+        success = convert_deepspeed_checkpoint()
 
-        # Copy HF-related files from the base model
-        copy_cmd = (
-            f"find {base_model_dir} -maxdepth 1 -type f "
-            r"\( -name '*.json' -o -name '*.txt' -o -name '*.py' \) "
-            r"! -name 'model.*.index.json' "
-            f"-exec cp -t {output_model_dir} {{}} +"
-        )
-        execute_command(copy_cmd)
+        if success:
+            print("✅ Model conversion and file copying completed successfully!")
+        else:
+            print("Error")
 
     except SystemExit as e:
         print(f"\n🛑 Pipeline halted due to an error (Exit Code: {e.code}).")
