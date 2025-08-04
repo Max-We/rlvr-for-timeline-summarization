@@ -78,7 +78,7 @@ class MathRuleProxy:
                     for ts, event in eval(tl): # careful: this requires your training data to be in correct json format!
                         ts = ts.replace(' ', '')
                         if "T" not in ts:  # entities
-                            ts = datetime.strptime(ts, '%Y-%m-%d%H:%M:%S')
+                            ts = datetime.strptime(ts, '%Y-%m-%d%H:%M:%S').date()
                         elif ts.count('-') == 2:
                             ts = datetime.strptime(ts, '%Y-%m-%dT00:00:00').date()
                         elif ts.count('-') == 1:
@@ -145,6 +145,25 @@ class MathRuleProxy:
         tl = TilseTimeline(tl_dict)
         return tl
 
+    def evaluate_dates(self, pred, ground_truth):
+        pred_dates = pred.get_dates()
+        ref_dates = ground_truth.get_dates()
+        shared = pred_dates.intersection(ref_dates)
+        n_shared = len(shared)
+        n_pred = len(pred_dates)
+        n_ref = len(ref_dates)
+        prec = n_shared / n_pred
+        rec = n_shared / n_ref
+        if prec + rec == 0:
+            f_score = 0
+        else:
+            f_score = 2 * prec * rec / (prec + rec)
+        return {
+            'precision': prec,
+            'recall': rec,
+            'f_score': f_score,
+        }
+
     def get_reward(self, queries):
         preds = []
         answers = []
@@ -170,8 +189,13 @@ class MathRuleProxy:
             if len(preds[t]) == 0:
                 reward_score = 0.0
             else:
-                rogue_scores =  self.evaluator.evaluate_align_date_costs(preds[t], answers[t])
-                reward_score = rogue_scores['rouge_1']['f_score']
+                # align_score =  self.evaluator.evaluate_align_date_costs(preds[t], answers[t])
+                # concat_score =  self.evaluator.evaluate_concat(preds[t], answers[t])
+                # date_score = self.evaluate_dates(preds[t], answers[t])
+                align_date_score = self.evaluator.evaluate_align_date_costs(preds[t], answers[t])
+                # reward_score = date_score["f_score"]
+                # reward_score = (concat_score['rouge_1']['f_score'] + date_score['f_score']) / 1.0
+                reward_score = align_date_score['rouge_1']['f_score'] * 10.0
             scores.append(float(reward_score))
 
         length_scores = []
@@ -198,7 +222,9 @@ class MathRuleProxy:
                 format_punishment = True
 
             if count_1 == count_2 == count_3 == count_4 == count_5 == count_6 == count_7:
-                pass
+                if count_1 == count_2 == count_3 == count_4 == count_5 == count_6 == count_7 < 3:
+                # if count_1 == count_2 == count_3 == count_4 == count_5 == count_6 == count_7 == 0:
+                    scores[i] = 0.0 # overall zero-answer-reward if no search was conducted
             else:
                 format_punishment=True
 
@@ -236,7 +262,7 @@ class MathRuleProxy:
 
 
             if format_punishment==True:
-                scores[i] = scores[i]-2
+                scores[i] = -2.0
 
         if self.log_file:
             with open(self.log_file, "a", encoding="utf-8") as f:
