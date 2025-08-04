@@ -23,11 +23,24 @@ Then, the search system will provide you with the retrieval information with the
         ]
         prompt = apply_chat_template(messages_chat, tokenize=False, add_generation_prompt=True) + "<think>"
     else:
+        # stage-1 prompt
+#         base_prompt = f"""The User provides a topic, and the assistant generates a timeline for it.
+# Given a topic, the assistant should generate a timeline about it by first thinking about the reasoning process in the mind and then providing the final answer.
+# The assistant outputs the answer directly in the following format, as a list with k={tl_len} items: [{{"start": <date|format as "2023-02-02", cannot be empty, must include specific year, month, and day>, "summary": "<event description|no quotes allowed>"}}, ...] ## example with k=1 entry: [{{"start": "2023-02-02", "summary": "An event happens."}}]]
+# The output format of reasoning process and final timeline answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
+# During the thinking process, at least n={n} times, **the Assistant should perform searching for background knowledge** with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**. The thinking process **should not** contain a timeline answer, **only the final answer** should contain the timeline answer.
+# Then, the search system will provide the Assistant with the retrieval information with the format of "<|begin_of_documents|> ...search results... <|end_of_documents|>".
+#
+# User:{question}
+# Assistant: <think>"""
+        # stage-2 prompt
         base_prompt = f"""The User provides a topic, and the assistant generates a timeline for it.
-Given a topic, the assistant should generate a timeline about it by first thinking about the reasoning process in the mind and then providing the final answer.
-The assistant outputs the answer directly in the following format, as a list with k={tl_len} items: [{{"start": <date|format as "2023-02-02", cannot be empty, must include specific year, month, and day>, "summary": "<event description|no quotes allowed>"}}, ...] ## example with k=1 entry: [{{"start": "2023-02-02", "summary": "An event happens."}}]]
+Given a topic, the assistant should generate a timeline about it by first thinking about the reasoning process and then providing the final answer.
+The assistant has access to a news database containing news articles with content and publication dates. The assistant should use this news database extensively to search for relevant information about the topic, focusing on events that occurred up to 2018.
+The assistant outputs the answer directly in the following format, as a list with k={tl_len} items: [{{"start": <date|format as "YYYY-MM-DD", cannot be empty, must include specific year, month, and day>, "summary": "<event description|no quotes allowed>"}}, ...] ## example with k=1 entry: [{{"start": "2013-02-02", "summary": "An event happens."}}]
 The output format of reasoning process and final timeline answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
-During the thinking process, at least n={n} times, **the Assistant should perform searching for background knowledge** with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**. The thinking process **should not** contain a timeline answer, **only the final answer** should contain the timeline answer.
+During the thinking process, at least n={n} times, **the Assistant should perform searching for background knowledge** with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**.
+The thinking process **should not** contain a timeline answer, **only the final answer** should contain the timeline answer.
 Then, the search system will provide the Assistant with the retrieval information with the format of "<|begin_of_documents|> ...search results... <|end_of_documents|>".
 
 User:{question}
