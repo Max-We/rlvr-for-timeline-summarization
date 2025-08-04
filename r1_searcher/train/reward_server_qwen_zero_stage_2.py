@@ -164,6 +164,29 @@ class MathRuleProxy:
             'f_score': f_score,
         }
 
+    def calc_query_diversity(self, solution):
+        def extract_queries(text):
+            return re.findall(r"<\|begin_of_query\|>(.*?)<\|end_of_query\|>", text or "", re.DOTALL)
+
+        def jaccard_sim(a, b):
+            a_set, b_set = set(a.split()), set(b.split())
+            return len(a_set & b_set) / len(a_set | b_set) if (a_set | b_set) else 1.0
+
+        def average_similarity_jaccard(queries):
+            if len(queries) <= 1:
+                return 1.0
+            total_sim, count = 0.0, 0
+            for i in range(len(queries)):
+                for j in range(i + 1, len(queries)):
+                    total_sim += jaccard_sim(queries[i], queries[j])
+                    count += 1
+            return total_sim / count if count else 1.0
+
+        queries = extract_queries(solution)
+        similarity = average_similarity_jaccard(queries)
+        return 1.0 - similarity  # diversity
+
+
     def get_reward(self, queries):
         preds = []
         answers = []
@@ -195,7 +218,7 @@ class MathRuleProxy:
                 align_date_score = self.evaluator.evaluate_align_date_costs(preds[t], answers[t])
                 # reward_score = date_score["f_score"]
                 # reward_score = (concat_score['rouge_1']['f_score'] + date_score['f_score']) / 1.0
-                reward_score = align_date_score['rouge_1']['f_score'] * 10.0
+                reward_score = align_date_score['rouge_1']['f_score'] * 50.0
             scores.append(float(reward_score))
 
         length_scores = []
@@ -222,9 +245,15 @@ class MathRuleProxy:
                 format_punishment = True
 
             if count_1 == count_2 == count_3 == count_4 == count_5 == count_6 == count_7:
-                if count_1 == count_2 == count_3 == count_4 == count_5 == count_6 == count_7 < 3:
+                if count_1 == count_2 == count_3 == count_4 == count_5 == count_6 == count_7 < 5:
                 # if count_1 == count_2 == count_3 == count_4 == count_5 == count_6 == count_7 == 0:
                     scores[i] = 0.0 # overall zero-answer-reward if no search was conducted
+                else:
+                    # if enough queries: also evaluate their diversity
+                    diversity = self.calc_query_diversity(solutions[i])
+                    if diversity < 0.2:
+                        # if low diversity, it counts as 1 query -> no reward
+                        scores[i] = 0.0
             else:
                 format_punishment=True
 

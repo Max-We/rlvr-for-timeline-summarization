@@ -3,7 +3,7 @@ from tqdm import tqdm
 
 
 def preprocess_data(data, input_template=None, input_key="input", apply_chat_template=None) -> str:
-    n = 3
+    n = 5
     question = data["question"]
     idx = data["idx"]
     assert "domain" in data, "Domain information is missing in the data."
