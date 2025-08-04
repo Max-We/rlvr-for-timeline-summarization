@@ -83,8 +83,19 @@ def launch_rag_server(indices, corpora, metadatas, model, host, port):
             # 5. Populate the results, placing them back in the correct original positions.
             for i, original_idx in enumerate(group["original_indices"]):
                 result_indices = I[i]
-                all_answers[original_idx] = [corpus[j] for j in result_indices if j != -1]
-                all_metadata[original_idx] = [metadata[j] for j in result_indices if j != -1]
+                formatted_answers = []
+                result_metadata = []
+                for j in result_indices:
+                    if j != -1:
+                        meta = metadata[j]
+                        text = corpus[j]
+                        date_str = meta.get('date', 'N/A')
+                        truncated_date = date_str[:10] if date_str != 'N/A' else 'N/A'
+                        formatted_answer = f"title: {meta.get('title', 'N/A')}, publish_time: {truncated_date}, content: {text}"
+                        formatted_answers.append(formatted_answer)
+                        result_metadata.append(meta)
+                all_answers[original_idx] = formatted_answers
+                all_metadata[original_idx] = result_metadata
 
         return jsonify({"queries": queries, "answers": all_answers, "metadata": all_metadata})
 
@@ -95,12 +106,13 @@ def launch_rag_server(indices, corpora, metadatas, model, host, port):
 if __name__ == "__main__":
     dataset = sys.argv[1]
     port = sys.argv[2]
+    cuda_id = sys.argv[3]
 
     model = FlagModel(
         "/input/model/bge-large-en-v1.5",
         query_instruction_for_retrieval="Represent this sentence for searching relevant passages:",
         use_fp16=False,
-        devices=["cuda:2"]
+        devices=[f"cuda:{cuda_id}"]
     )
 
     print("Model loaded successfully")
