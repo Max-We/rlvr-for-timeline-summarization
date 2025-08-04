@@ -6,7 +6,10 @@ from pathlib import Path
 
 import modal
 
-trained_volume_name = "r1-volume-out-s1"
+STAGE = 2
+stage_suffix = "s" + str(STAGE)
+
+trained_volume_name = "r1-volume-out-v4-" + stage_suffix
 
 app = modal.App()
 vol_in_base = modal.Volume.from_name("r1-volume-in")
@@ -176,7 +179,7 @@ def run():
 
     # --- Configuration ---
     base_model_dir = "/input_base/model/Qwen2.5-7B"  # Qwen2.5-7B (watch out for the "-"), Qwen-2.5-7B-base-RAG-RL
-    trained_model_name = base_model_dir.split("/")[-1] + "-trained"
+    trained_model_name = base_model_dir.split("/")[-1] + "-trained" + "-" + stage_suffix
 
     checkpoint_base_dir = "/input_train/results/ckpts" + "/" + trained_model_name + "/" + "_actor"
 

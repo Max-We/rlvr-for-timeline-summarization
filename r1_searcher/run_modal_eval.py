@@ -7,17 +7,20 @@ import modal
 
 GPU = "A100-80GB"  # T4 L4 A10G L40S A100-40GB A100-80GB H200
 N_GPU = 1
+STAGE = 2
+stage_suffix = "s" + str(STAGE)
 
-base_vol_name = "r1-volume-out-s1"
+base_vol_name = "r1-volume-out-v4-" + stage_suffix
 
 app = modal.App()
 
 vol_data = modal.Volume.from_name("r1-volume-in")
 vol_model = modal.Volume.from_name(base_vol_name + "-model")
+# vol_model = modal.Volume.from_name(base_vol_name)
 vol_out = modal.Volume.from_name(base_vol_name + "-eval", create_if_missing=True)
 
 
-@app.function(image=modal.Image.from_registry("mw2000/r1-tls:latest", force_build=False),
+@app.function(image=modal.Image.from_registry("mw2000/r1-tls:latest", force_build=True),
     # force build as long as project files change else modal will use cached image
     gpu=f"{GPU}:{N_GPU}", volumes={"/input": vol_data.read_only(), "/model": vol_model.read_only(), "/output": vol_out},
     timeout=60 * 60 * 24,  # 24 hours
@@ -109,9 +112,10 @@ def run():
     print("Running modal script")
 
     # --- Configuration ---
-    dataset = "entities"  # t17, crisis, entities
+    dataset = "t17"  # t17, crisis, entities
     rag_server_port = 5003
-    model_path = "/model/Qwen2.5-7B" + "-trained"  # Qwen2.5-7B (watch out for the "-"), Qwen-2.5-7B-base-RAG-RL
+    model_path = "/model/Qwen2.5-7B" + "-trained" + "-" + stage_suffix # Qwen2.5-7B (watch out for the "-"), Qwen-2.5-7B-base-RAG-RL
+    # model_path = "/model/results/ckpts/Qwen2.5-7B-trained"  # Qwen2.5-7B (watch out for the "-"), Qwen-2.5-7B-base-RAG-RL
 
     # Define log file paths
     rag_server_log_file = logs_dir / "rag_server.log"
@@ -120,12 +124,12 @@ def run():
     try:
         # --- Step 1: Mount TLS Corpus ---
         print("\n--- Starting RAG Server (in background) ---")
-        rag_command = f"python train/tls_corpus_load.py {dataset} {rag_server_port}"
+        rag_command = f"python train/tls_corpus_load.py {dataset} {rag_server_port} 0"
         execute_command(rag_command, is_background=True, log_file=rag_server_log_file)
 
         # --- Step 2: Start evaluation server ---
         print("\n--- Starting Evaluation ---")
-        eval_command = f"python evaluation/eval_search_loacl.py --gpu_id 0 --temp 0.0 --port {rag_server_port} --prompt_type v0 --src_file {eval_data_file} --model_path {model_path} --gpu_memory_rate=0.8 --topk=3 --num_max_retrieve=15"  # rag server needs 16GB vram so set gpu-memory-rate accordingly
+        eval_command = f"python evaluation/eval_search_loacl.py --gpu_id 0 --temp 1.0 --port {rag_server_port} --prompt_type v0 --src_file {eval_data_file} --model_path {model_path} --gpu_memory_rate=0.8 --topk=6 --num_max_retrieve=15 --prompt_n=10"  # rag server needs 16GB vram so set gpu-memory-rate accordingly
         execute_command(eval_command)
 
         print("\n✅ Training Pipeline Completed Successfully!")
