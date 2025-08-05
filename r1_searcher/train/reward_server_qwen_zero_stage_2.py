@@ -215,7 +215,8 @@ class MathRuleProxy:
                 # align_score =  self.evaluator.evaluate_align_date_costs(preds[t], answers[t])
                 # concat_score =  self.evaluator.evaluate_concat(preds[t], answers[t])
                 # date_score = self.evaluate_dates(preds[t], answers[t])
-                align_date_score = self.evaluator.evaluate_align_date_costs(preds[t], answers[t])
+                # align_date_score = self.evaluator.evaluate_align_date_costs(preds[t], answers[t])
+                align_date_score = self.evaluator.evaluate_align_date_content_costs_many_to_one(preds[t], answers[t])
                 # reward_score = date_score["f_score"]
                 # reward_score = (concat_score['rouge_1']['f_score'] + date_score['f_score']) / 1.0
                 reward_score = align_date_score['rouge_1']['f_score'] * 50.0
