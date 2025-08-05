@@ -71,20 +71,33 @@ def process_text(examples,tokenizer,type=None):
         'yemen': 'yemen crisis'
     }
     formatted_question = kw_map.get(question, question) # for t17, crisis, not used for entities, mirrors implementation of CHRONOS
+    n = 5
+
+#     prompt = f"""The User provides a topic, and the assistant generates a timeline for it.
+# Given a topic, the assistant should generate a timeline about it by first thinking about the reasoning process and then providing the final answer.
+# The assistant has access to a news database containing news articles with content and publication dates. The assistant should use this news database extensively to search for relevant information about the topic, focusing on events that occurred up to 2018 (no later than 2018).
+# The assistant outputs the answer directly in the following format, as a list with k={tl_len} items: [{{"start": <date|format as "YYYY-MM-DD", cannot be empty, must include specific year, month, and day>, "summary": "<event description|no quotes allowed>"}}, ...] ## example with k=1 entry: [{{"start": "2013-02-02", "summary": "An event happens."}}]
+# The output format of reasoning process and final timeline answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
+# During the thinking process, the Assistant should perform extensive searching of the news database for background knowledge. Use the search function multiple times (at least n={n} times) with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**.
+# The search system will provide the Assistant with news articles from the database with the format of "<|begin_of_documents|> ...news articles with publication dates and content... <|end_of_documents|>".
+# The timeline should be constructed exclusively from the events and dates found in the retrieved news articles. Use the publication dates and content from the news articles to generate the timeline to be as accurate as possible, focusing only on events up to 2018.
+# The thinking process **should not** contain a timeline answer, **only the final answer** should contain the timeline answer The timeline should reflect events as reported in the news articles from the database..
+#
+# User:{formatted_question}
+# Assistant: <think>
+# """
 
     prompt = f"""The User provides a topic, and the assistant generates a timeline for it.
 Given a topic, the assistant should generate a timeline about it by first thinking about the reasoning process and then providing the final answer.
-The assistant has access to a news database containing news articles with content and publication dates. The assistant should use this news database extensively to search for relevant information about the topic, focusing on events that occurred up to 2018 (no later than 2018).
+The assistant has access to a news database containing news articles with content and publication dates. The assistant should use this news database extensively to search for relevant information about the topic, focusing on events that occurred up to 2018.
 The assistant outputs the answer directly in the following format, as a list with k={tl_len} items: [{{"start": <date|format as "YYYY-MM-DD", cannot be empty, must include specific year, month, and day>, "summary": "<event description|no quotes allowed>"}}, ...] ## example with k=1 entry: [{{"start": "2013-02-02", "summary": "An event happens."}}]
 The output format of reasoning process and final timeline answer are enclosed within <think> </think> and <answer> </answer> tags, respectively, i.e., "<think> reasoning process here </think>\n\n<answer> final answer here </answer>".
-During the thinking process, the Assistant should perform extensive searching of the news database for background knowledge. Use the search function multiple times (at least n=10 times) with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**. 
-The search system will provide the Assistant with news articles from the database with the format of "<|begin_of_documents|> ...news articles with publication dates and content... <|end_of_documents|>". 
-The timeline should be constructed exclusively from the events and dates found in the retrieved news articles. Use the publication dates and content from the news articles to generate the timeline to be as accurate as possible, focusing only on events up to 2018.
-The thinking process **should not** contain a timeline answer, **only the final answer** should contain the timeline answer The timeline should reflect events as reported in the news articles from the database..
+During the thinking process, at least n={n} times, **the Assistant should perform searching for background knowledge** with the format of "<|begin_of_query|> search query (only list keywords, such as **"keyword_1 keyword_2 ..."**)<|end_of_query|>". **A query must involve only a single triple**.
+The thinking process **should not** contain a timeline answer, **only the final answer** should contain the timeline answer.
+Then, the search system will provide the Assistant with the retrieval information with the format of "<|begin_of_documents|> ...search results... <|end_of_documents|>".
 
 User:{formatted_question}
-Assistant: <think>
-"""
+Assistant: <think>"""
 
     examples["chat_prompt"] = prompt
     return examples
