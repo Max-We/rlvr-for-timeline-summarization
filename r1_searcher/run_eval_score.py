@@ -141,13 +141,12 @@ def average_similarity_jaccard(queries):
 
 if __name__ == "__main__":
     domain_name = "entities"
-    ground_truth_jsonl = f"/home/mw/Downloads/eval_dir/{domain_name}.jsonl"
-    # model_output_jsonl = f"/home/mw/Downloads/eval_dir/new_train/{domain_name}2.jsonl"
-    # model_output_jsonl = f"/home/mw/Downloads/eval_dir/instruct/{domain_name}.jsonl"
-    # model_output_jsonl = f"/home/mw/Downloads/eval_dir/s1/{domain_name}.jsonl"
-    model_output_jsonl = f"/home/mw/Downloads/eval_dir/instruct/{domain_name}.jsonl"
-    # model_output_jsonl = f"/home/mw/Downloads/eval_dir/latest-10-{domain_name}.jsonl"
-    # model_output_jsonl = f"/home/mw/Downloads/eval_dir/latest-10-{domain_name}-12.jsonl"
+    ground_truth_jsonl = f"../data/ground-truth/{domain_name}.jsonl"
+
+    # Reference the complete evaluation output file from modal
+    # model_output_jsonl = f"../data/s1/{domain_name}.jsonl"
+    # model_output_jsonl = f"../data/s2/{domain_name}.jsonl"
+    model_output_jsonl = f"../data/instruct/{domain_name}.jsonl"
 
     ground_truth_timelines = get_answer_timelines(ground_truth_jsonl)
     evaluator = rouge.TimelineRougeEvaluator(measures=["rouge_1"], rouge_computation="reimpl")
