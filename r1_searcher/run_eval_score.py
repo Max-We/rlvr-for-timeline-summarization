@@ -9,7 +9,7 @@ import re
 from difflib import SequenceMatcher
 from sklearn.metrics import pairwise_distances
 from sklearn.feature_extraction.text import TfidfVectorizer
-from scipy.stats import pearsonr
+from scipy.stats import pearsonr, spearmanr
 from ast import literal_eval as safe_eval
 
 from llm_output_parser import parse_jsons, parse_json
@@ -140,9 +140,12 @@ def average_similarity_jaccard(queries):
 # ---------- Main ----------
 
 if __name__ == "__main__":
-    domain_name = "t17"
+    domain_name = "entities"
     ground_truth_jsonl = f"/home/mw/Downloads/eval_dir/{domain_name}.jsonl"
-    model_output_jsonl = f"/home/mw/Downloads/eval_dir/new_train/{domain_name}2.jsonl"
+    # model_output_jsonl = f"/home/mw/Downloads/eval_dir/new_train/{domain_name}2.jsonl"
+    # model_output_jsonl = f"/home/mw/Downloads/eval_dir/instruct/{domain_name}.jsonl"
+    # model_output_jsonl = f"/home/mw/Downloads/eval_dir/s1/{domain_name}.jsonl"
+    model_output_jsonl = f"/home/mw/Downloads/eval_dir/instruct/{domain_name}.jsonl"
     # model_output_jsonl = f"/home/mw/Downloads/eval_dir/latest-10-{domain_name}.jsonl"
     # model_output_jsonl = f"/home/mw/Downloads/eval_dir/latest-10-{domain_name}-12.jsonl"
 
@@ -170,6 +173,7 @@ if __name__ == "__main__":
     # -------- Single pass over predictions --------
     with open(model_output_jsonl, "r", encoding='utf-8') as f:
         print("Processing entry...")
+        counter = 0
         for line in f:
             item = json.loads(line.strip('\n'))
             pred_answer = item.get("pred_ans", "")
@@ -209,6 +213,7 @@ if __name__ == "__main__":
             query_div_tfidf.append(1 - average_similarity_tfidf(queries))
             query_div_jacc.append(1 - average_similarity_jaccard(queries))
             corresponding_align_scores.append(align_score)
+            counter += 1
 
     # -------- Post-aggregation summaries --------
     align_averages = {d: (align_sums[d] / valid_counts[d]) for d in align_sums}
@@ -318,21 +323,21 @@ if __name__ == "__main__":
         plt.show()
 
         # Correlations (guard for at least 2 samples)
-        def safe_pearson(x, y):
-            return pearsonr(x, y) if len(x) >= 2 and len(y) >= 2 else (float('nan'), float('nan'))
+        def safe_spearman(x, y):
+            return spearmanr(x, y) if len(x) >= 2 and len(y) >= 2 else (float('nan'), float('nan'))
 
         corrs = {
-            "# Queries": safe_pearson(query_counts, corresponding_align_scores),
-            "Sequence Diversity": safe_pearson(query_div_seq, corresponding_align_scores),
-            "TF-IDF Diversity": safe_pearson(query_div_tfidf, corresponding_align_scores),
-            "Jaccard Diversity": safe_pearson(query_div_jacc, corresponding_align_scores),
+            "# Queries": safe_spearman(query_counts, corresponding_align_scores),
+            "Sequence Diversity": safe_spearman(query_div_seq, corresponding_align_scores),
+            "TF-IDF Diversity": safe_spearman(query_div_tfidf, corresponding_align_scores),
+            "Jaccard Diversity": safe_spearman(query_div_jacc, corresponding_align_scores),
         }
 
         for k, (r, p) in corrs.items():
             if math.isnan(r):
-                print(f"{k} vs Align Score - insufficient data for Pearson r")
+                print(f"{k} vs Align Score - insufficient data for Spearman r")
             else:
-                    print(f"{k} vs Align Score - Pearson r: {r:.4f}, p-value: {p:.4g}")
+                    print(f"{k} vs Align Score - Spearman r: {r:.4f}, p-value: {p:.4g}")
 
         # -------- Combined diversity * query count analysis --------
         div_times_count_seq = np.array(query_div_seq) * np.array(query_counts)
@@ -366,14 +371,14 @@ if __name__ == "__main__":
 
         # Correlation analysis
         corrs_combined = {
-            "SeqDiv × #Queries": safe_pearson(div_times_count_seq, corresponding_align_scores),
-            "TFIDF × #Queries": safe_pearson(div_times_count_tfidf, corresponding_align_scores),
-            "Jaccard × #Queries": safe_pearson(div_times_count_jacc, corresponding_align_scores),
+            "SeqDiv × #Queries": safe_spearman(div_times_count_seq, corresponding_align_scores),
+            "TFIDF × #Queries": safe_spearman(div_times_count_tfidf, corresponding_align_scores),
+            "Jaccard × #Queries": safe_spearman(div_times_count_jacc, corresponding_align_scores),
         }
 
         print("\n=== Correlation: Diversity × #Queries vs Align Score ===")
         for k, (r, p) in corrs_combined.items():
             if math.isnan(r):
-                print(f"{k} - insufficient data for Pearson r")
+                print(f"{k} - insufficient data for Spearman r")
             else:
-                print(f"{k} - Pearson r: {r:.4f}, p-value: {p:.4g}")
+                print(f"{k} - Spearman r: {r:.4f}, p-value: {p:.4g}")
