@@ -1,3 +1,5 @@
+> Large parts of this readme are written by Gemini 2.5 Pro, but have been checked and edited by the author.
+
 ## Key files
 
 This implementation introduces several key files, which are adapted from the original R1-Searcher repository to work within the Modal framework.

@@ -1,3 +1,42 @@
+# Project Updates
+
+> Large parts of this readme are written by Gemini 2.5 Pro, but have been checked and edited by the author.
+
+## Modal Integration for Scalable Inference
+
+To facilitate running experiments on powerful cloud GPUs, [Modal](https://modal.com/) is used.
+
+*   **`modal_script.py`**: This script defines the Modal application, specifying the required GPU resources (`A100-80GB`), data volumes, and the main function to execute. It programmatically sets the arguments for the main pipeline and invokes it.
+*   **`DockerfileModal`**: A dedicated Dockerfile has been created for Modal environments. It is based on the official vLLM image and prepares the container with all necessary dependencies. The entrypoint is managed by Modal, allowing for flexible execution.
+
+## Local Inference and Retrieval System
+
+The project has been updated to run with a local vLLM-powered model server and a new retrieval-augmented generation (RAG) server.
+
+### Local vLLM Model Server
+
+The application now relies on a locally hosted vLLM server for model inference, which is started and managed within the main script.
+
+*   **`Dockerfile`**: This is used to build the main application container, which includes the vLLM server and all dependencies.
+*   **`main.py`**: The `start_model_server` function has been added to launch the vLLM OpenAI-compatible API server as a background process.
+*   **`src/model.py`**: The `query_model` function was adapted to use `query_qwen_local`, which directs requests to the local vLLM endpoint (`http://localhost:8000/v1`).
+
+### New Retrieval (RAG) Server
+
+A dedicated RAG server is now used for document retrieval for specific datasets (`t17`, `entities`, `crisis`).
+
+*   **`main.py`**: The `start_rag_server` function launches the retrieval server as a background process. This largely mirrors the implementation in R1-Searcher.
+*   **`src/searcher.py`**: The `search` function now includes logic to call `rag_request` when a dataset-specific search is required. This function sends queries to the local RAG server.
+
+## Robust Output Parsing
+
+To handle less consistent JSON outputs from smaller models (e.g., 7B parameters), a more robust parsing mechanism has been introduced.
+
+*   **`src/timeline_generator.py`**: This file now imports and uses `parse_jsons` and `parse_json` from the `llm_output_parser` library. The `post_process` function utilizes these to reliably extract JSON data from the model's text output, improving the pipeline's resilience against formatting errors.
+
+```python
+from llm_output_parser import parse_jsons, parse_json
+```
 
 # CHRONOS: News Timeline Summarization
 
