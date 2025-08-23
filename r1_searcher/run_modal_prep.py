@@ -13,6 +13,7 @@ vol_in = modal.Volume.from_name("r1-volume-in")
     timeout=60*60*24,  # 24 hours
 )
 def run():
+    # This script is used to download models from Huggingface to the input volume, saving time later during training.
     os.makedirs("/input/model", exist_ok=True)
 
     # use huggingface

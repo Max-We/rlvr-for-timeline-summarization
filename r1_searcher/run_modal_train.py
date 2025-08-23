@@ -40,6 +40,7 @@ else:
     ],
 )
 def run():
+    """This script runs the full training pipeline inside a Modal container, managing background processes and logging."""
     # --- Setup Output Directory ---
     output_dir = Path("/output")
 

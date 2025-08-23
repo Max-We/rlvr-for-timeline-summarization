@@ -27,6 +27,7 @@ vol_out_s1 = modal.Volume.from_name(f"r1-volume-out-s1")
     timeout=60 * 60 * 24,  # 24 hours
     secrets=[modal.Secret.from_name("huggingface-secret"), modal.Secret.from_name("wandb-secret"), ], )
 def run():
+    """This evaluates a trained model on a specified dataset."""
     # --- Setup Output Directory ---
     output_dir = Path("/output")
 

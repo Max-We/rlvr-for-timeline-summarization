@@ -27,15 +27,7 @@ def run():
     background_processes = []
 
     def execute_command(command, is_background=False, log_file=None, cwd="/"):
-        """
-        Executes a shell command from a specified directory, streaming its output.
-
-        Args:
-            command (str): The command to execute.
-            is_background (bool): If True, run the command in the background.
-            log_file (str): Optional. File to log the command's output.
-            cwd (str): The working directory from which to run the command.
-        """
+        """This optional script may be used to convert model checkpoints from DeepSpeed ZeRO Stage 3 format to HuggingFace format, so they can be used for evaluation."""
         print(f"🚀 Executing in '{cwd}': {command}")
 
         try:

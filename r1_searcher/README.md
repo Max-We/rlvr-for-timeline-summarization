@@ -7,6 +7,7 @@ This implementation introduces several key files, which are adapted from the ori
 *   `r1_searcher/train/tls_corpus_load.py`: This script launch a server which provides an interface to the retrieval system.
 *   `r1_searcher/scripts/qwen_reinforce_plus_train.sh`: The core shell script that orchestrates the distributed training process. Hyperparameters are set in the modal scripts.
 *   `r1_searcher/Dockerfile`: Defines the container image for the training environment.
+*   There exist multiple technical changes on a lower level withing the OpenRLHF subdirectory, including the prompt and inference mechanisms (such as increased token limit for the final generation). Its best to compare these via `git diff` to the original R1-Searcher repository.
 
 ## Workflow
 
