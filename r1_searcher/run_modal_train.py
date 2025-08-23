@@ -14,7 +14,7 @@ stage_suffix = "s" + str(STAGE)
 
 app = modal.App()
 vol_in = modal.Volume.from_name("r1-volume-in")
-vol_out = modal.Volume.from_name(f"r1-volume-out-v4-{stage_suffix}", create_if_missing=True)
+vol_out = modal.Volume.from_name(f"r1-volume-out-v6-{stage_suffix}", create_if_missing=True)
 
 if STAGE == 2:
     vol_in_s1 = modal.Volume.from_name(f"r1-volume-out-s1")

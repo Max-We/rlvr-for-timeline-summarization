@@ -9,7 +9,7 @@ import modal
 STAGE = 2
 stage_suffix = "s" + str(STAGE)
 
-trained_volume_name = "r1-volume-out-v4-" + stage_suffix
+trained_volume_name = "r1-volume-out-v5-" + stage_suffix
 
 app = modal.App()
 vol_in_base = modal.Volume.from_name("r1-volume-in")

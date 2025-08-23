@@ -10,19 +10,20 @@ N_GPU = 1
 STAGE = 2
 stage_suffix = "s" + str(STAGE)
 
-base_vol_name = "r1-volume-out-v4-" + stage_suffix
+base_vol_name = "r1-volume-out-v6-" + stage_suffix
 
 app = modal.App()
 
 vol_data = modal.Volume.from_name("r1-volume-in")
-vol_model = modal.Volume.from_name(base_vol_name + "-model")
-# vol_model = modal.Volume.from_name(base_vol_name)
+# vol_model = modal.Volume.from_name(base_vol_name + "-model")
+vol_model = modal.Volume.from_name(base_vol_name)
 vol_out = modal.Volume.from_name(base_vol_name + "-eval", create_if_missing=True)
+vol_out_s1 = modal.Volume.from_name(f"r1-volume-out-s1")
 
 
-@app.function(image=modal.Image.from_registry("mw2000/r1-tls:latest", force_build=True),
+@app.function(image=modal.Image.from_registry("mw2000/r1-tls:latest", force_build=False),
     # force build as long as project files change else modal will use cached image
-    gpu=f"{GPU}:{N_GPU}", volumes={"/input": vol_data.read_only(), "/model": vol_model.read_only(), "/output": vol_out},
+    gpu=f"{GPU}:{N_GPU}", volumes={"/input": vol_data.read_only(), "/model": vol_model.read_only(), "/output": vol_out, "/output-s1": vol_out_s1.read_only()},
     timeout=60 * 60 * 24,  # 24 hours
     secrets=[modal.Secret.from_name("huggingface-secret"), modal.Secret.from_name("wandb-secret"), ], )
 def run():
@@ -112,10 +113,13 @@ def run():
     print("Running modal script")
 
     # --- Configuration ---
-    dataset = "t17"  # t17, crisis, entities
+    dataset = "entities"  # t17, crisis, entities
     rag_server_port = 5003
-    model_path = "/model/Qwen2.5-7B" + "-trained" + "-" + stage_suffix # Qwen2.5-7B (watch out for the "-"), Qwen-2.5-7B-base-RAG-RL
-    # model_path = "/model/results/ckpts/Qwen2.5-7B-trained"  # Qwen2.5-7B (watch out for the "-"), Qwen-2.5-7B-base-RAG-RL
+    # model_path = "/model/Qwen2.5-7B" + "-trained" + "-" + stage_suffix # Qwen2.5-7B (watch out for the "-"), Qwen-2.5-7B-base-RAG-RL
+    # model_path = "/model/results/ckpts/Qwen2.5-7B-trained-s2"  # uses the final episode output
+    # model_path = "/input/model/Qwen2.5-7B-Instruct"  # uses base model
+    model_path = "/output-s1/results/ckpts/Qwen2.5-7B-trained"
+
 
     # Define log file paths
     rag_server_log_file = logs_dir / "rag_server.log"
