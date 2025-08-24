@@ -197,16 +197,28 @@ def evaluate(args):
             for tl in f:
                 tl = eval(tl.strip('\n'))
                 if tl:
-                    gt = {}
-                    for ts, event in tl:
-                        ts = ts.split(' ')[0]
-                        if ts.count('-') == 2:
-                            ts = datetime.strptime(ts, '%Y-%m-%d').date()
-                        elif ts.count('-') == 1:
-                            ts = datetime.strptime(ts, '%Y-%m').date()
-                        else:
-                            ts = datetime.strptime(ts, '%Y').date()
-                        gt[ts] = event
+                    if dataset == "entities":
+                        gt = {}
+                        for ts, event in tl:
+                            ts = ts.split(' ')[0]
+                            if ts.count('-') == 2:
+                                ts = datetime.strptime(ts, '%Y-%m-%d').date()
+                            elif ts.count('-') == 1:
+                                ts = datetime.strptime(ts, '%Y-%m').date()
+                            else:
+                                ts = datetime.strptime(ts, '%Y').date()
+                            gt[ts] = event
+                    else:
+                        gt = {}
+                        for ts, event in tl:
+                            ts = ts.replace(' ', '')
+                            if ts.count('-') == 2:
+                                ts = datetime.strptime(ts, '%Y-%m-%dT00:00:00').date()
+                            elif ts.count('-') == 1:
+                                ts = datetime.strptime(ts, '%Y-%mT00:00:00').date()
+                            else:
+                                ts = datetime.strptime(ts, '%YT00:00:00').date()
+                            gt[ts] = event
                     gt_timelines.append(gt)
         # Evaluate summarization
         ground_truth = TilseGroundTruth([TilseTimeline(g) for g in gt_timelines])
